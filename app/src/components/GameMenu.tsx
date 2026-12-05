@@ -184,8 +184,8 @@ export function GameMenu({
           {back}
           <hr />
           <p className="menu-note">
-            {game.title} and its play history leave Hearth for good. Its folder isn't touched; if the game is still there,
-            it stays hidden.
+            {game.title} and its play history leave Hearth for good. Its folder isn't touched: while it's there, the game
+            comes back to your library on the next scan, starting over.
           </p>
           <button role="menuitem" className="menu-danger" onClick={run(() => api.removeGame(game.id))}>
             Remove from library

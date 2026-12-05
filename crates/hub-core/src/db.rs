@@ -389,9 +389,9 @@ impl Db {
         Ok(())
     }
 
-    /// Removes a hidden folder game and everything Hearth recorded for it.
-    /// It stays hidden, so if its folder is still there it can't come back
-    /// into the library on the next scan.
+    /// Removes a hidden folder game and everything Hearth recorded for it,
+    /// its hiding included: found again later (the folder put back), it
+    /// starts over in the library, and the user can hide it again.
     pub fn remove_game(&mut self, game_id: i64) -> Result<()> {
         let tx = self.conn.transaction()?;
         if !Self::folder_only(&tx, game_id)? {
@@ -419,6 +419,11 @@ impl Db {
 
     /// What the tracker just ended (tracker sessions and idle time, each as
     /// game id, the store entry it ran from, start, end) and its running
+        tx.execute(
+            "DELETE FROM hidden WHERE (store, store_game_id) IN
+               (SELECT store, store_game_id FROM store_entries WHERE game_id = ?1)",
+            [game_id],
+        )?;
     /// sessions, saved together: a crash can't leave an ended session in the
     /// checkpoint to be recovered twice. A game that's gone (combined into
     /// another a moment ago) is skipped, so it can't stop the rest saving.
@@ -1818,9 +1823,14 @@ mod tests {
         assert!(db.remove_game(store).is_err(), "store games are only hidden");
         db.remove_game(folder).unwrap();
         assert!(db.game(folder).unwrap().is_none());
-        // Its folder is still there: it comes back hidden, not in the library.
-        db.sync_store(StoreId::Manual, &[entry(StoreId::Manual, "bm", "Binaries", true)], 10).unwrap();
-        assert!(db.list_games(&LibraryQuery::default()).unwrap().is_empty());
+        // Its folder put back: found again, it starts over in the library, not hidden.
+        db.sync_store(StoreId::Manual, &[entry(StoreId::Manual, "bm", "Batman - Arkham Asylum", true)], 10).unwrap();
+        let back = db.list_games(&LibraryQuery::default()).unwrap();
+        assert_eq!(back.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), ["Batman - Arkham Asylum"]);
+        assert_eq!(back[0].playtime_secs, 0);
+        // The hidden store game is untouched.
+        let hidden = LibraryQuery { hidden_only: true, ..Default::default() };
+        assert_eq!(db.list_games(&hidden).unwrap().len(), 1);
     }
 
     #[test]
