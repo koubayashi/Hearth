@@ -228,12 +228,22 @@ fn prune(dir: &Path) {
     }
 }
 
+/// Whether to back up now: at most hourly, once things have been quiet, or
+/// anyway after an hour of changes with no quiet moment (a game being timed
+/// writes every minute, so a long evening of play would never be backed up).
+/// `pending_since` is the first change not yet backed up.
+fn should_back_up(now: i64, changed_at: i64, pending_since: i64, last_at: Option<i64>) -> bool {
+    let due = last_at.is_none_or(|t| now - t >= MIN_GAP_SECS);
+    due && (now - changed_at >= QUIET_SECS || now - pending_since >= MIN_GAP_SECS)
+}
+
 /// Watches the library for changes and backs up once it has been quiet.
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let changes = || lock(&app.state::<AppState>().db).changes();
         let mut seen = changes();
         let mut changed_at = now();
+        let mut pending_since = now();
         loop {
             std::thread::sleep(Duration::from_secs(30));
             let auto = app.state::<AutoBackup>();
@@ -241,16 +251,18 @@ pub fn watch(app: AppHandle) {
             if current != seen {
                 seen = current;
                 changed_at = now();
-                *lock(&auto.pending) = true;
+                let mut pending = lock(&auto.pending);
+                if !*pending {
+                    pending_since = changed_at;
+                }
+                *pending = true;
             }
             let c = load(&app);
             if c.folder.is_none() || !*lock(&auto.pending) {
                 continue;
             }
-            let quiet = now() - changed_at >= QUIET_SECS;
-            let due = c.last_at.is_none_or(|t| now() - t >= MIN_GAP_SECS);
             // A failed attempt (folder unplugged) retries on the next pass.
-            if quiet && due {
+            if should_back_up(now(), changed_at, pending_since, c.last_at) {
                 let _ = run(&app);
                 // The backup itself doesn't count as a change.
                 seen = changes();
@@ -262,6 +274,19 @@ pub fn watch(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backs_up_after_quiet_or_after_an_hour_of_play() {
+        let h = MIN_GAP_SECS;
+        // Last backup long ago; changed 3 min ago and quiet since: now.
+        assert!(should_back_up(10 * h, 10 * h - 180, 10 * h - 180, Some(0)));
+        // Changes every minute (a game timed) for 30 min: wait for quiet...
+        assert!(!should_back_up(10 * h, 10 * h - 60, 10 * h - 1800, Some(0)));
+        // ...but not forever: an hour of unbroken changes is backed up.
+        assert!(should_back_up(10 * h, 10 * h - 60, 9 * h, Some(0)));
+        // Never more than hourly, quiet or not.
+        assert!(!should_back_up(10 * h, 10 * h - 600, 9 * h, Some(10 * h - 1800)));
+    }
 
     #[test]
     fn prune_keeps_the_newest_and_never_hand_made_backups() {
