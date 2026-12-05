@@ -67,7 +67,7 @@ export function ConsoleSettings({ onOpenDesktop }: { onOpenDesktop: () => void }
               className="cx-tone"
               data-nav
               aria-pressed={p.tone === t.id}
-              onClick={() => setPrefs({ tone: t.id, customAccent: null })}
+              onClick={() => setPrefs({ tone: t.id })}
             >
               <i style={{ background: t[shown].base, boxShadow: `inset -10px 0 ${t[shown].accent}` }} />
               {t.label}
