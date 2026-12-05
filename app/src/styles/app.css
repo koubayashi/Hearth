@@ -750,7 +750,9 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .shelf.add { border-style: dashed; color: var(--ink-3); }
 .shelf-form .text-input { width: 220px; height: 34px; }
-.shelf-actions { display: inline-flex; gap: var(--space-4); margin-left: var(--space-2); }
+.shelf-actions { display: inline-flex; align-items: center; gap: var(--space-4); margin-left: var(--space-2); }
+/* Deleting a collection asks once, in place, like removing a session. */
+.shelf-confirm { font-size: var(--text-sm); color: var(--ink-2); }
 @container (max-width: 640px) { .shelves { margin-right: 0; } }
 
 /* ---------- stats ---------- */

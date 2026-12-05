@@ -26,6 +26,8 @@ export function Collections({ initialShelf, ...props }: LibraryProps & { initial
   const [counts, setCounts] = useState<Record<GameStatus, number>>({ playing: 0, backlog: 0, completed: 0, abandoned: 0 });
   const [favoriteCount, setFavoriteCount] = useState(0);
   const [naming, setNaming] = useState<{ id: number | null; name: string } | null>(null);
+  // The collection whose Delete was pressed once and now asks to be sure.
+  const [deleting, setDeleting] = useState<number | null>(null);
   const [allGames, setAllGames] = useState<Game[]>([]);
   const [error, setError] = useState<string | null>(null);
   const fail = (e: unknown) => setError(String(e));
@@ -150,19 +152,33 @@ export function Collections({ initialShelf, ...props }: LibraryProps & { initial
             <button className="link" data-nav onClick={() => setNaming({ id: current.id, name: current.name })}>
               Rename
             </button>
-            <button
-              className="link"
-              data-nav
-              onClick={() =>
-                api
-                  .deleteCollection(current.id)
-                  .then(() => api.listCollections())
-                  .then(setCollections)
-                  .catch(fail)
-              }
-            >
-              Delete collection
-            </button>
+            {deleting === current.id ? (
+              <>
+                <span className="shelf-confirm">Delete “{current.name}”? Its games stay in your library.</span>
+                <button
+                  className="btn history-remove"
+                  data-nav
+                  autoFocus
+                  onClick={() =>
+                    api
+                      .deleteCollection(current.id)
+                      .then(() => api.listCollections())
+                      .then(setCollections)
+                      .catch(fail)
+                      .finally(() => setDeleting(null))
+                  }
+                >
+                  Delete
+                </button>
+                <button className="link" data-nav onClick={() => setDeleting(null)}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button className="link" data-nav onClick={() => setDeleting(current.id)}>
+                Delete collection
+              </button>
+            )}
           </span>
         )}
       </div>
