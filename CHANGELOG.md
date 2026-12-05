@@ -4,6 +4,46 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
+## 0.4.3
+
+Signing in to Steam works again, removed games come back to your library,
+sizes follow a game's folder, and a set of smaller fixes.
+
+### New
+
+- **Deleting a collection asks once.** The first press says what happens
+  ("Its games stay in your library") and offers **Delete** or **Cancel**,
+  like removing a play session.
+
+### Fixed
+
+- **Signing in to Steam works again.** Steam changed the page Hearth read
+  your sign-in from: the window stopped on your Points History and never
+  closed, and Steam kept asking you to sign in again. Hearth now takes the
+  sign-in from Steam's own sign-in cookie, so the window closes as soon as
+  you're in, and Hearth renews it quietly each day.
+- **A removed game that's found again comes back to your library**, not to
+  Hidden. If its folder is still on disk, it returns on the next scan,
+  starting over; hide it again if you like.
+- **Sizes follow a game's folder.** When Hearth finds a game's real folder
+  (Valorant in Riot's folder), its size is measured again. Sizes of
+  installed games are measured once more after this update.
+- **Automatic backups happen during long play sessions.** They waited for
+  two quiet minutes, which never come while a game is being timed; now an
+  hour of changes is backed up anyway.
+- **Uninstalling a large folder game no longer freezes the window** while
+  it moves to the Recycle Bin.
+- **Double-clicking a cover plays the game**, as on list rows and in Jump
+  back in. Enter still goes to its Play button.
+- **Notice buttons** (Undo, What's new) can be reached with the arrow keys
+  and a controller, and a notice waits while one of its buttons is chosen.
+- **Picking a tone in Console keeps your highlight colour**, as Settings
+  does.
+
+### Removed
+
+- Nothing.
+
 ## 0.4.2
 
 Riot games from Epic are timed, folder games are named after the right
