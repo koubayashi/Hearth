@@ -20,6 +20,7 @@ export function CoverGrid({
   scrollRef,
   onFocusGame,
   onActivate,
+  onPrimary,
   onContext,
   reveal,
   meta,
@@ -35,6 +36,8 @@ export function CoverGrid({
   scrollRef: RefObject<HTMLElement | null>;
   onFocusGame: (g: Game) => void;
   onActivate: (g: Game) => void;
+  /** Double-click: play, as on list rows and Jump back in. */
+  onPrimary: (g: Game) => void;
 }) {
   const { showStoreIcons, coverSize: MIN } = usePrefs();
   const ref = useRef<HTMLDivElement>(null);
@@ -114,7 +117,7 @@ export function CoverGrid({
               aria-label={`${g.title}, ${g.entries.map((e) => STORE_LABEL[e.store]).join(" and ")}${g.installed ? "" : ", not installed"}${g.hidden ? ", hidden" : ""}${g.favorite ? ", favourite" : ""}`}
               onFocus={() => onFocusGame(g)}
               onClick={() => onFocusGame(g)}
-              onDoubleClick={() => onActivate(g)}
+              onDoubleClick={() => onPrimary(g)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();

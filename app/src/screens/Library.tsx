@@ -470,6 +470,7 @@ export function Library({
                     scrollRef={scrollRef}
                     onFocusGame={onFocusGame}
                     onActivate={activate}
+                    onPrimary={onPrimary}
                   />
                 </div>
               </section>
