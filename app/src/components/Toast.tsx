@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
 export interface ToastMsg {
@@ -13,21 +13,26 @@ export interface ToastMsg {
 }
 
 export function Toast({ toast, onDone }: { toast: ToastMsg | null; onDone: () => void }) {
+  // Reached with arrows or a controller: it waits, so it can't vanish while chosen.
+  const [held, setHeld] = useState(false);
+  useEffect(() => setHeld(false), [toast?.id]);
   useEffect(() => {
-    if (!toast || toast.persist) return;
+    if (!toast || toast.persist || held) return;
     const t = setTimeout(onDone, 5000);
     return () => clearTimeout(t);
-  }, [toast, onDone]);
+  }, [toast, onDone, held]);
   if (!toast) return null;
   const dismiss = () => {
+    setHeld(false);
     toast.onDismiss?.();
     onDone();
   };
   return (
-    <div className="toast" role="status" key={toast.id}>
+    <div className="toast" role="status" key={toast.id} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       {toast.text}
       {toast.action && (
         <button
+          data-nav
           onClick={() => {
             toast.action!.run();
             dismiss();
@@ -37,7 +42,7 @@ export function Toast({ toast, onDone }: { toast: ToastMsg | null; onDone: () =>
         </button>
       )}
       {toast.persist && (
-        <button className="toast-close" aria-label="Close" title="Close" onClick={dismiss}>
+        <button data-nav className="toast-close" aria-label="Close" title="Close" onClick={dismiss}>
           <Icon name="close" size={14} />
         </button>
       )}
