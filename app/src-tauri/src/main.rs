@@ -895,8 +895,12 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             errors::install_panic_hook(dir.clone());
+            // Startup steps in the log, so a start that hangs shows where.
+            let step = |s: &str| tracking::log(app.handle(), &format!("startup: {s}"));
+            step(&format!("Hearth {}", app.package_info().version));
             backup::put_back_aside(&dir);
             let db = Db::open(&dir.join("library.db"))?;
+            step("library open");
             // Re-check games that had no store match after an update (the
             // matcher may have improved); otherwise a miss waits its week.
             let version = app.package_info().version.to_string();
@@ -988,6 +992,7 @@ fn main() {
                 }
             }
 
+            step("stores loaded");
             keep_epic_alive(app.handle().clone());
             xbox_account::keep_alive(app.handle().clone());
             gog_account::keep_alive(app.handle().clone());
@@ -1018,6 +1023,7 @@ fn main() {
                 tray::show_main(app.handle());
             }
             jumplist::watch(app.handle());
+            step("ready");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
