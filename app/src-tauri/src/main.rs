@@ -346,6 +346,8 @@ fn open_auth_window(
         return Ok(());
     }
     let handle = app.clone();
+    let on_body = Arc::new(on_body);
+    let (page_handle, page_body) = (app.clone(), on_body.clone());
     let profile = auth::profile(app, store).ok_or("No folder for the sign-in window")?;
     let nonce = auth::nonce();
     let answer_path = format!("/{nonce}");
@@ -405,7 +407,28 @@ fn open_auth_window(
             false
         })
         .on_page_load(move |window, payload| {
-            if payload.event() == PageLoadEvent::Finished && payload.url().as_str().starts_with(capture) {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            let url = payload.url();
+            if store == auth::Store::Steam {
+                // Steam's token is in its sign-in cookie, which pages can't
+                // read; any store page past the login one means it's set.
+                if url.host_str() == Some("store.steampowered.com") && !url.path().starts_with("/login") {
+                    let (window, app, on_body) = (window.clone(), page_handle.clone(), page_body.clone());
+                    // Reading cookies inside this event deadlocks on Windows.
+                    std::thread::spawn(move || {
+                        let cookie = "https://store.steampowered.com/"
+                            .parse()
+                            .ok()
+                            .and_then(|u| window.cookies_for_url(u).ok())
+                            .and_then(|cs| cs.into_iter().find(|c| c.name() == steam::SESSION_COOKIE))
+                            .map(|c| c.value().to_string())
+                            .unwrap_or_default();
+                        on_body(app, cookie);
+                    });
+                }
+            } else if url.as_str().starts_with(capture) {
                 let _ = window.eval(&script);
             }
         })
@@ -426,12 +449,12 @@ fn close_window(app: &AppHandle, label: &str) {
 /// Sign in on Steam's real login page (password, Steam Guard or QR code).
 #[tauri::command]
 async fn steam_sign_in(app: AppHandle) -> CmdResult<()> {
-    open_auth_window(&app, "steam-login", auth::Store::Steam, "Sign in to Steam", steam::LOGIN_URL, steam::TOKEN_URL, true, |app, body| {
-        if let Some(token) = steam::token_from_body(&body) {
+    open_auth_window(&app, "steam-login", auth::Store::Steam, "Sign in to Steam", steam::LOGIN_URL, steam::STORE_URL, true, |app, cookie| {
+        if let Some(token) = steam::token_from_cookie(&cookie, now()) {
             close_window(&app, "steam-login");
             finish_steam_sign_in(app, token);
         }
-        // No token yet means Steam bounced back to its login page; stay open.
+        // Not signed in yet (or the token is being renewed): stay open.
     })
 }
 
@@ -464,19 +487,18 @@ static EPIC_SILENT_AT: AtomicI64 = AtomicI64::new(0);
 /// so a hidden window can usually fetch a fresh token without asking.
 fn steam_refresh_silently(app: &AppHandle) {
     let attempt = STEAM_TRIES.fetch_add(1, Ordering::SeqCst) + 1;
-    let _ = open_auth_window(app, "steam-refresh", auth::Store::Steam, "Steam", steam::TOKEN_URL, steam::TOKEN_URL, false, |app, body| {
-        close_window(&app, "steam-refresh");
-        match steam::token_from_body(&body) {
+    let _ = open_auth_window(app, "steam-refresh", auth::Store::Steam, "Steam", steam::STORE_URL, steam::STORE_URL, false, |app, cookie| {
+        // None: an old token the page is still renewing, or no session.
+        // The timer below gives up if nothing better comes.
+        if let Some(token) = steam::token_from_cookie(&cookie, now()) {
+            close_window(&app, "steam-refresh");
             // Checked before it's kept: a token Steam then refuses would
             // otherwise sync, expire and open this window again, forever.
-            Some(token) => finish_steam_sign_in(app, token),
-            None => {
-                let _ = app.emit("sync-error", steam::SESSION_EXPIRED);
-            }
+            finish_steam_sign_in(app, token);
         }
     });
-    // If Steam redirects the hidden window to its login page instead, the
-    // capture never fires: give up quietly after a while.
+    // If Steam sends the hidden window to its login page instead, no token
+    // comes: give up quietly after a while.
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;

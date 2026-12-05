@@ -53,11 +53,15 @@ pub struct SteamAccount {
     pub name: String,
 }
 
-/// For a signed-in browser session, returns a Web API token. Steam's own
-/// store pages use it the same way.
-pub const TOKEN_URL: &str = "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig";
-/// Steam's login page, returning to [`TOKEN_URL`] once signed in.
-pub const LOGIN_URL: &str = "https://store.steampowered.com/login/?redir=pointssummary%2Fajaxgetasyncconfig";
+/// A store page only a signed-in session sees. Loading it renews the
+/// sign-in cookie when its token is old.
+pub const STORE_URL: &str = "https://store.steampowered.com/account/";
+/// Steam's login page, returning to [`STORE_URL`] once signed in.
+pub const LOGIN_URL: &str = "https://store.steampowered.com/login/?redir=account%2F";
+/// The cookie a signed-in Steam session lives in: "<steam id>||<access
+/// token>". The token is a Web API token. (Steam's old token address,
+/// pointssummary/ajaxgetasyncconfig, now only shows Points History.)
+pub const SESSION_COOKIE: &str = "steamLoginSecure";
 
 impl Steam {
     /// Locates Steam via the registry, falling back to the default install path.
@@ -373,21 +377,27 @@ fn most_recent(users: Vec<SteamAccount>) -> Option<SteamAccount> {
     users.into_iter().next()
 }
 
-/// The `sub` claim of a JWT, without verifying it (Steam verifies it).
-fn jwt_subject(token: &str) -> Option<String> {
+/// A JWT's claims, without verifying it (Steam verifies it).
+fn jwt_claims(token: &str) -> Option<serde_json::Value> {
     use base64::Engine;
     let payload = token.split('.').nth(1)?;
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    v.get("sub")?.as_str().map(str::to_string)
+    serde_json::from_slice(&bytes).ok()
 }
 
-/// Pulls the token out of the JSON that [`TOKEN_URL`] returns. None when
-/// the browser session isn't signed in.
-pub fn token_from_body(body: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(body.trim()).ok()?;
-    let t = v.get("data")?.get("webapi_token")?.as_str()?;
-    (!t.is_empty()).then(|| t.to_string())
+fn jwt_subject(token: &str) -> Option<String> {
+    jwt_claims(token)?.get("sub")?.as_str().map(str::to_string)
+}
+
+/// The token in a [`SESSION_COOKIE`] value: only one for the account the
+/// cookie names, with at least five minutes left (an older one is about to
+/// be renewed by the page that's loading). `now` is unix seconds.
+pub fn token_from_cookie(value: &str, now: i64) -> Option<String> {
+    let value = value.replace("%7C", "|").replace("%7c", "|");
+    let (steam_id, token) = value.split_once("||")?;
+    let claims = jwt_claims(token)?;
+    let fresh = claims.get("exp").and_then(serde_json::Value::as_i64).is_some_and(|exp| exp > now + 300);
+    (fresh && claims.get("sub")?.as_str()? == steam_id).then(|| token.to_string())
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
@@ -484,12 +494,22 @@ mod tests {
 
     #[test]
     fn reads_session_token_and_its_account() {
-        // header.payload.signature with payload {"sub":"76561190000000042","aud":["web"]}
-        let token = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiI3NjU2MTE5MDAwMDAwMDA0MiIsImF1ZCI6WyJ3ZWIiXX0.sig";
-        let body = format!(r#"{{"success":1,"data":{{"webapi_token":"{token}"}}}}"#);
-        assert_eq!(token_from_body(&body).as_deref(), Some(token));
-        assert_eq!(SteamAuth::Session { token: token.into() }.steam_id().as_deref(), Some("76561190000000042"));
-        assert_eq!(token_from_body(r#"{"success":1,"data":{"webapi_token":""}}"#), None);
+        use base64::Engine;
+        let jwt = |claims: &str| {
+            format!("eyAidHlwIjogIkpXVCIgfQ.{}.sig", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims))
+        };
+        let token = jwt(r#"{"sub":"76561190000000042","aud":["web:store"],"exp":2000}"#);
+        // As the cookie holds it: the steam id, "||" percent-encoded, the token.
+        let cookie = format!("76561190000000042%7C%7C{token}");
+        assert_eq!(token_from_cookie(&cookie, 1000).as_deref(), Some(token.as_str()));
+        assert_eq!(SteamAuth::Session { token: token.clone() }.steam_id().as_deref(), Some("76561190000000042"));
+        // About to expire (renewed by the page loading), or already expired.
+        assert_eq!(token_from_cookie(&cookie, 1800), None);
+        assert_eq!(token_from_cookie(&cookie, 3000), None);
+        // Another account's token, or no session at all.
+        assert_eq!(token_from_cookie(&format!("76561190000000099||{token}"), 1000), None);
+        assert_eq!(token_from_cookie("", 1000), None);
+        assert_eq!(token_from_cookie("deleted", 1000), None);
     }
 
     #[test]
