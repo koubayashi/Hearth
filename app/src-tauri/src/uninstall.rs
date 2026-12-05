@@ -58,7 +58,8 @@ pub fn uninstall_plan(app: AppHandle, id: i64, entry: Option<i64>) -> CmdResult<
     Ok(UninstallPlan { store: e.store.as_str().into(), path: e.install_dir.unwrap_or_default() })
 }
 
-#[tauri::command]
+/// Off the UI thread: moving a big folder to the Recycle Bin takes a while.
+#[tauri::command(async)]
 pub fn uninstall_game(app: AppHandle, id: i64, entry: Option<i64>) -> CmdResult<Uninstall> {
     let (game, entry) = installed_entry(&app, id, entry)?;
     let dir = PathBuf::from(entry.install_dir.clone().unwrap_or_default());
@@ -163,9 +164,12 @@ fn inside(dir: &Path, path: &Path) -> bool {
 #[cfg(windows)]
 fn recycle(dir: &Path) -> CmdResult<()> {
     use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     use windows_sys::Win32::UI::Shell::{
         SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW,
     };
+    // The Shell needs COM on the calling thread, which is a worker now.
+    let com = unsafe { CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32) } >= 0;
     // A list of paths, each NUL-terminated, ending in an extra NUL.
     let from: Vec<u16> = dir.as_os_str().encode_wide().chain([0, 0]).collect();
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
@@ -176,6 +180,9 @@ fn recycle(dir: &Path) -> CmdResult<()> {
     op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING) as u16;
     // SAFETY: `op` is fully initialised and `from` outlives the call.
     let code = unsafe { SHFileOperationW(&mut op) };
+    if com {
+        unsafe { CoUninitialize() };
+    }
     if code != 0 {
         return Err(format!("Windows couldn't move the folder to the Recycle Bin (code {code})"));
     }
