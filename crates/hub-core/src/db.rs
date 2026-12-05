@@ -47,6 +47,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/014_versions.sql"),
     include_str!("../migrations/015_idle.sql"),
     include_str!("../migrations/016_idle_entry.sql"),
+    include_str!("../migrations/017_remeasure_sizes.sql"),
 ];
 
 pub struct Db {
@@ -218,13 +219,24 @@ impl Db {
             [store.as_str()],
         )?;
         for e in entries {
-            let existing: Option<i64> = tx
+            let found: Option<(i64, Option<String>)> = tx
                 .query_row(
-                    "SELECT id FROM store_entries WHERE store = ?1 AND store_game_id = ?2",
+                    "SELECT id, install_dir FROM store_entries WHERE store = ?1 AND store_game_id = ?2",
                     params![store.as_str(), e.store_game_id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
+            // Installed somewhere else now (or Hearth found the real folder,
+            // like Riot's for Valorant): the saved size was of the old folder.
+            if let Some((id, old)) = &found {
+                if e.install_dir.is_some() && e.install_dir != *old {
+                    tx.execute(
+                        "UPDATE games SET install_size = NULL WHERE id = (SELECT game_id FROM store_entries WHERE id = ?1)",
+                        [id],
+                    )?;
+                }
+            }
+            let existing = found.map(|(id, _)| id);
             match existing {
                 Some(id) if !full => {
                     tx.execute(
@@ -407,6 +419,11 @@ impl Db {
         if !hidden {
             return Err(DbError::Invalid("Hide the game first; only hidden games can be removed".into()));
         }
+        tx.execute(
+            "DELETE FROM hidden WHERE (store, store_game_id) IN
+               (SELECT store, store_game_id FROM store_entries WHERE game_id = ?1)",
+            [game_id],
+        )?;
         tx.execute("DELETE FROM games WHERE id = ?1", [game_id])?;
         tx.commit()?;
         Ok(())
@@ -419,11 +436,6 @@ impl Db {
 
     /// What the tracker just ended (tracker sessions and idle time, each as
     /// game id, the store entry it ran from, start, end) and its running
-        tx.execute(
-            "DELETE FROM hidden WHERE (store, store_game_id) IN
-               (SELECT store, store_game_id FROM store_entries WHERE game_id = ?1)",
-            [game_id],
-        )?;
     /// sessions, saved together: a crash can't leave an ended session in the
     /// checkpoint to be recovered twice. A game that's gone (combined into
     /// another a moment ago) is skipped, so it can't stop the rest saving.
@@ -2069,6 +2081,16 @@ mod tests {
         assert_eq!(db.install_size(id).unwrap(), None);
         db.set_install_size(id, 1234).unwrap();
         assert_eq!(db.install_size(id).unwrap(), Some(1234));
+
+        // Same folder on the next sync, or not reported at all: kept.
+        db.sync_store(StoreId::Steam, &[entry(StoreId::Steam, "1", "Hades", true)], 30).unwrap();
+        db.sync_store(StoreId::Steam, &[entry(StoreId::Steam, "1", "Hades", false)], 35).unwrap();
+        assert_eq!(db.install_size(id).unwrap(), Some(1234));
+        // Its folder changed (Valorant's moved to Riot's): measured again.
+        let mut moved = entry(StoreId::Steam, "1", "Hades", true);
+        moved.install_dir = Some("E:/Elsewhere/Hades".into());
+        db.sync_store(StoreId::Steam, &[moved], 40).unwrap();
+        assert_eq!(db.install_size(id).unwrap(), None);
     }
 
     #[test]
