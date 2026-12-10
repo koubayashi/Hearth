@@ -4,6 +4,29 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
+## 0.4.4
+
+Play time shows as soon as you close a game, and the Library button keeps
+your game in view.
+
+### New
+
+- Nothing.
+
+### Fixed
+
+- **Closing a game stops its clock right away.** "Playing now" kept
+  counting for up to 20 seconds after a game closed, while Hearth made sure
+  it wasn't a launcher handing over to the game. Now the time stops at the
+  moment the game closed and shows as played just now; the session is
+  saved as before.
+- **Clicking Library while already in it** no longer empties the game
+  panel. The game you had selected stays selected.
+
+### Removed
+
+- Nothing.
+
 ## 0.4.3
 
 Signing in to Steam works again, removed games come back to your library,
