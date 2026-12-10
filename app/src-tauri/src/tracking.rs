@@ -46,6 +46,9 @@ pub struct NowPlaying {
     pub before_secs: i64,
     /// "manual" (the Pause button) or "away" (Hearth saw you step away).
     pub paused: Option<&'static str>,
+    /// The game has closed (at this time); its session is saved a few
+    /// seconds later, in case a launcher is handing over to the game.
+    pub closed_at: Option<i64>,
 }
 
 /// Appends a line to `tracker.log` in the app data folder.
@@ -207,7 +210,7 @@ pub fn now_playing(app: &AppHandle) -> Vec<NowPlaying> {
                 PauseReason::Manual => "manual",
                 PauseReason::Away => "away",
             });
-            Some(NowPlaying { game_id: s.game_id, title, started_at: s.started_at, before_secs: s.before, paused })
+            Some(NowPlaying { game_id: s.game_id, title, started_at: s.started_at, before_secs: s.before, paused, closed_at: s.closed_at })
         })
         .collect()
 }
@@ -281,8 +284,17 @@ pub fn resume(app: &AppHandle, game_id: i64) {
 fn step(app: &AppHandle, checkpoint: bool, f: impl FnOnce(&mut Tracker) -> Vec<Event>) {
     let tracking = app.state::<Tracking>();
     let mut tracker = lock(&tracking.tracker);
+    // Games whose processes are gone, waiting out the grace period: the
+    // window stops their clocks as soon as they close.
+    let closed = |t: &Tracker| t.sittings().into_iter().filter(|s| s.closed_at.is_some()).map(|s| s.game_id).collect::<Vec<_>>();
+    let closed_before = closed(&tracker);
     let events = f(&mut tracker);
+    let closing_changed = closed(&tracker) != closed_before;
     if events.is_empty() && !checkpoint {
+        drop(tracker);
+        if closing_changed {
+            notify(app, false);
+        }
         return;
     }
     let saved = save(app, &tracker, &events);
@@ -290,6 +302,8 @@ fn step(app: &AppHandle, checkpoint: bool, f: impl FnOnce(&mut Tracker) -> Vec<E
     if !events.is_empty() {
         let changed = log_events(app, &events, saved);
         notify(app, changed);
+    } else if closing_changed {
+        notify(app, false);
     }
 }
 

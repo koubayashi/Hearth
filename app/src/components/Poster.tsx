@@ -204,13 +204,13 @@ export const Poster = forwardRef<
           {/* "Playing now" sits with Last played, so it can't be confused with
               the In progress status chip above. */}
           <dt>Last played</dt>
-          {session ? (
+          {session && !session.closed_at ? (
             <dd className="sitting-row">
               <SittingText session={session} now={now} />
               <PauseButton session={session} />
             </dd>
           ) : (
-            <dd>{formatGameLastPlayed(game.last_played, game.playtime_secs)}</dd>
+            <dd>{formatGameLastPlayed(session?.closed_at ?? game.last_played, game.playtime_secs + live)}</dd>
           )}
           <dt>Install</dt>
           <dd>

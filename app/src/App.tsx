@@ -281,7 +281,17 @@ export function App() {
       <Backdrop src={showsArt ? (focused?.hero ?? null) : null} />
       <TitleBar />
       <div className="app">
-        <Rail route={route} counts={counts} onConsole={() => setPrefs({ consoleMode: true })} onNavigate={(r) => (setRoute(r), setFocused(null), setPeek(false), setRevealId(null), setStartShelf(undefined), setSettingsAt(undefined))} />
+        <Rail route={route} counts={counts} onConsole={() => setPrefs({ consoleMode: true })} onNavigate={(r) => {
+            // On the page you're already on, its game stays selected: the
+            // page doesn't reload, so nothing would pick a new one and the
+            // panel would be left empty.
+            setRoute(r);
+            if (r !== route) setFocused(null);
+            setPeek(false);
+            setRevealId(null);
+            setStartShelf(undefined);
+            setSettingsAt(undefined);
+          }} />
         <main className={`main${peek && route === "settings" ? " peeking" : ""}`}>
           {libraryLike && prefs.libraryView === "list" && (
             <ListView

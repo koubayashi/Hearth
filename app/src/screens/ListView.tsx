@@ -282,7 +282,7 @@ export function ListView({
                 );
               }
               const g = it.game;
-              const isPlaying = playing.some((p) => p.game_id === g.id);
+              const isPlaying = playing.some((p) => p.game_id === g.id && !p.closed_at);
               return (
                 <button
                   key={vi.key}
@@ -449,7 +449,7 @@ function Detail({
             <Icon name="chevronDown" />
           </button>
         )}
-        {session ? (
+        {session && !session.closed_at ? (
           <div className="lv-stat lv-sitting">
             <span>{session.paused ? (session.paused === "away" ? "Idle" : "Paused") : "Playing now"}</span>
             <b>
@@ -460,10 +460,10 @@ function Detail({
         ) : (
           <div className="lv-stat">
             <span>Last played</span>
-            <b>{formatGameLastPlayed(game.last_played, game.playtime_secs)}</b>
+            <b>{formatGameLastPlayed(session?.closed_at ?? game.last_played, game.playtime_secs + liveSecs(session, now))}</b>
           </div>
         )}
-        {session && <PauseButton session={session} />}
+        {session && !session.closed_at && <PauseButton session={session} />}
         <div className="lv-stat">
           <span>Play time</span>
           <b>

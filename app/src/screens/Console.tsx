@@ -222,6 +222,8 @@ export function Console({
   // The running session, counted in as it grows (the clock above ticks).
   const live = liveSecs(session, Math.floor(now.getTime() / 1000));
   const played = game ? game.playtime_secs + live : 0;
+  // A game that just closed was played just now, before its session is saved.
+  const lastPlayed = session?.closed_at ?? game?.last_played ?? null;
   const status = game?.status ? STATUSES.find((s) => s.id === game.status)?.label : null;
   const stores = game ? [...new Set(game.entries.map((e) => e.store))] : [];
 
@@ -360,7 +362,7 @@ export function Console({
                     }}
                   >
                     <Art src={g.cover ?? g.hero} title={g.title} />
-                    {playing.some((p) => p.game_id === g.id) && <span className="cx-live" title="Playing now" />}
+                    {playing.some((p) => p.game_id === g.id && !p.closed_at) && <span className="cx-live" title="Playing now" />}
                   </button>
                 );
               })}
@@ -394,7 +396,7 @@ export function Console({
             >
               <h1 className="cx-title">{game.title}</h1>
               <p className="cx-meta">
-                {session ? (
+                {session && !session.closed_at ? (
                   <span className="cx-now">
                     <SittingText session={session} now={Math.floor(now.getTime() / 1000)} />
                   </span>
@@ -402,8 +404,8 @@ export function Console({
                   <span>{game.installed ? "Ready to play" : game.offline_drive ? `Drive ${game.offline_drive} not connected` : "Not installed"}</span>
                 )}
                 {played > 0 && <span>{formatPlaytime(played)} played</span>}
-                {game.last_played !== null && <span>Last played {inSentence(formatLastPlayed(game.last_played))}</span>}
-                {played === 0 && game.last_played === null && <span>Never played</span>}
+                {lastPlayed !== null && <span>Last played {inSentence(formatLastPlayed(lastPlayed))}</span>}
+                {played === 0 && lastPlayed === null && <span>Never played</span>}
                 {status && <span>{status}</span>}
                 {stores.map((s) => (
                   <span key={s} className="cx-store">

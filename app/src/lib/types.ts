@@ -138,6 +138,8 @@ export interface NowPlaying {
   before_secs: number;
   /** "manual": the Pause button. "away": Hearth saw you step away. */
   paused: "manual" | "away" | null;
+  /** The game closed at this time; its session is saved a few seconds later. */
+  closed_at?: number | null;
 }
 
 /** Store-page details, from Steam's public store API. */

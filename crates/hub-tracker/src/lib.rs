@@ -2,7 +2,7 @@
 //! store launcher, or straight from their folder.
 //!
 //! A game counts as running while any process whose executable lives inside
-//! its install folder is alive. A short grace period bridges launcher → game
+//! its install folder is alive. A short grace period bridges launcher â†’ game
 //! hand-offs (and restarts) so they record as one session.
 
 use std::collections::HashMap;
@@ -107,6 +107,10 @@ pub struct Sitting {
     /// Seconds counted earlier in this sitting, before a pause.
     pub before: i64,
     pub paused: Option<PauseReason>,
+    /// The game's processes were gone at the last look: it closed at this
+    /// time (its session ends there once the grace period is over), unless
+    /// it comes back in time.
+    pub closed_at: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -153,6 +157,8 @@ pub struct Tracker {
     /// Games the user stopped timing by hand: not timed again until none of
     /// their processes is running (a helper left behind can't restart it).
     muted: Vec<i64>,
+    /// When `observe` last looked at the running processes.
+    last_poll: i64,
 }
 
 fn normalize(p: &str) -> String {
@@ -235,8 +241,14 @@ impl Tracker {
 
     /// Every game being timed or paused.
     pub fn sittings(&self) -> Vec<Sitting> {
-        let counting = self.active.iter().map(|(id, a)| Sitting { game_id: *id, started_at: Some(a.started_at), before: a.before, paused: None });
-        let paused = self.paused.iter().map(|(id, p)| Sitting { game_id: *id, started_at: None, before: p.before, paused: Some(p.reason) });
+        let counting = self.active.iter().map(|(id, a)| Sitting {
+            game_id: *id,
+            started_at: Some(a.started_at),
+            before: a.before,
+            paused: None,
+            closed_at: (a.last_seen < self.last_poll).then_some(a.last_seen),
+        });
+        let paused = self.paused.iter().map(|(id, p)| Sitting { game_id: *id, started_at: None, before: p.before, paused: Some(p.reason), closed_at: None });
         let mut all: Vec<Sitting> = counting.chain(paused).collect();
         all.sort_by_key(|s| s.game_id);
         all
@@ -344,6 +356,7 @@ impl Tracker {
         seen.dedup();
         self.muted.retain(|id| seen.contains(id));
         seen.retain(|id| !self.muted.contains(id));
+        self.last_poll = now;
 
         let mut events = Vec::new();
         // A long silence means the PC slept (or Hearth stalled) with the game
@@ -533,6 +546,21 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_game_says_so_before_its_session_ends() {
+        let mut t = tracker();
+        let rdr = p(r"D:\Games\Epic Games\RedDeadRedemption2\RDR2.exe");
+        t.observe([rdr.as_path()], 1000);
+        t.observe([rdr.as_path()], 1100);
+        assert_eq!(t.sittings()[0].closed_at, None);
+        // Gone: the window can stop the clock now, the session ends later.
+        assert!(t.observe([], 1105).is_empty());
+        assert_eq!(t.sittings()[0].closed_at, Some(1100));
+        // Back within the grace period: still the same session, running.
+        t.observe([rdr.as_path()], 1110);
+        assert_eq!(t.sittings()[0].closed_at, None);
+    }
+
+    #[test]
     fn a_short_stretch_between_pauses_still_counts() {
         let mut t = tracker();
         play(&mut t, 1000, 2000);
@@ -685,12 +713,12 @@ mod tests {
         // Still running, not counted. Input elsewhere doesn't resume it.
         assert!(t.observe([game.as_path()], 2100).is_empty());
         assert!(t.presence(look(2100, 2099, None), |_| true).is_empty());
-        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: None, before: 1000, paused: Some(PauseReason::Manual) }]);
+        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: None, before: 1000, paused: Some(PauseReason::Manual), closed_at: None }]);
         // Clicked back into the game: the click that brought it to the front
         // (before Hearth saw it there) doesn't count; the next key does.
         assert!(t.presence(look(2495, 2494, Some(2)), |_| true).is_empty());
         assert_eq!(t.presence(look(2500, 2499, Some(2)), |_| true), [Event::Resumed { game_id: 2, at: 2500 }]);
-        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(2500), before: 1000, paused: None }]);
+        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(2500), before: 1000, paused: None, closed_at: None }]);
     }
 
     #[test]
@@ -830,7 +858,7 @@ mod tests {
         let mut t = tracker();
         play(&mut t, 1000, 2000);
         assert!(t.presence(look(5000, 2000, None), |_| false).is_empty());
-        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(1000), before: 0, paused: None }]);
+        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(1000), before: 0, paused: None, closed_at: None }]);
     }
 
     #[test]
@@ -870,7 +898,7 @@ mod tests {
         let game = rdr2();
         let woke = 1600 + 8 * 3600;
         t.observe([game.as_path()], woke);
-        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(woke), before: 600, paused: None }]);
+        assert_eq!(t.sittings(), [Sitting { game_id: 2, started_at: Some(woke), before: 600, paused: None, closed_at: None }]);
     }
 
     #[test]
