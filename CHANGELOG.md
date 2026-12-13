@@ -4,6 +4,37 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
+## 0.4.5
+
+Epic games show as installed again after Epic's new launcher, and a set of
+smaller fixes.
+
+### New
+
+- Nothing.
+
+### Fixed
+
+- **Epic games installed with Epic's new launcher show as installed.**
+  Epic's December launcher keeps its list of installed games in a new place
+  and removed the old one, so every Epic game showed as not installed.
+  Hearth now reads both, with each game's proper name, and its last-played
+  date again.
+- **A store that can't be read leaves its games as they were**, instead of
+  marking them all not installed until the next refresh.
+- **A pause doesn't outlast a restart.** A game paused when the PC
+  restarted is no longer still paused when you play it again.
+- **Starting a game from the taskbar jump list while Hearth is still
+  starting** no longer crashes Hearth: the game starts once Hearth is ready.
+- **The tray stops showing a game as timed** as soon as it closes.
+- **Turning automatic backups off while one is being made** keeps them off.
+- **Sizes just under a unit read "1.0 GB"**, not "1000 MB", and "100 GB",
+  not "100.0 GB".
+
+### Removed
+
+- Nothing.
+
 ## 0.4.4
 
 Play time shows as soon as you close a game, and the Library button keeps
