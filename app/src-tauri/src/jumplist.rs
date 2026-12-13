@@ -36,11 +36,24 @@ pub fn take_jump_request(pending: tauri::State<Pending>) -> Request {
     std::mem::take(&mut *lock(&pending.0))
 }
 
+/// A jump-list game clicked before the library was open.
+static EARLY: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+/// What a second copy passed on while Hearth was still starting.
+pub fn take_early() -> Option<Vec<String>> {
+    lock(&EARLY).take()
+}
+
 /// Acts on Hearth's command line, at start or passed on by a second copy.
 /// Returns whether the window should open: not when a game was started.
 pub fn handle_args(app: &AppHandle, args: &[String]) -> bool {
     if let Some(id) = args.iter().find_map(|a| a.strip_prefix(PLAY_ARG)?.parse::<i64>().ok()) {
-        let state = app.state::<AppState>();
+        // A click while Hearth is still starting: the library isn't open
+        // yet. Kept, and acted on once it is (see `take_early`).
+        let Some(state) = app.try_state::<AppState>() else {
+            *lock(&EARLY) = Some(args.to_vec());
+            return false;
+        };
         match crate::play(&state, id, None) {
             Ok(()) => return false,
             Err(e) => {

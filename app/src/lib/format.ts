@@ -61,11 +61,13 @@ export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let v = bytes;
   let i = 0;
-  while (v >= 1000 && i < units.length - 1) {
+  // Up a unit from what would round to 1000: "1.0 GB", never "1000 MB".
+  while (v >= 999.5 && i < units.length - 1) {
     v /= 1000;
     i++;
   }
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+  // Whole numbers from what would round to 100: "100 GB", never "100.0 GB".
+  return `${v >= 99.95 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
 /** The year from a store date like "May 31, 2024" or "2024". */

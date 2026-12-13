@@ -136,8 +136,7 @@ pub(crate) fn stamp() -> String {
 
 /// Makes one automatic backup now and removes the oldest beyond KEEP.
 fn run(app: &AppHandle) -> CmdResult<()> {
-    let mut c = load(app);
-    let Some(folder) = c.folder.clone() else { return Ok(()) };
+    let Some(folder) = load(app).folder else { return Ok(()) };
     let auto = app.state::<AutoBackup>();
     // One at a time (Settings and the watcher): they share the local copy.
     let _one = lock(&auto.running);
@@ -181,6 +180,9 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     })();
     match &result {
         Ok(()) => {
+            // Read again: backups may have been turned off (or moved) while
+            // this one ran, and only the time is this backup's to change.
+            let mut c = load(app);
             c.last_at = Some(now());
             store(app, &c);
             lock(&auto.status).error = None;

@@ -118,13 +118,18 @@ pub fn recover(app: &AppHandle) {
     }
     drop(db);
     // Games paused when Hearth stopped (a restart for an update, a quit, a
-    // crash) stay paused: they resume once played again, or close.
+    // crash) stay paused: they resume once played again, or close. Not
+    // after the PC restarted: those games closed with it, and a pause kept
+    // would catch the same game started again the next day.
     let now = now();
     let paused = load_paused(app);
+    let rebooted = paused_path(app).is_some_and(|p| saved_before_boot(&p, now));
     let tracking = app.state::<Tracking>();
     let mut tracker = lock(&tracking.tracker);
     for &(game, before, reason, _) in &paused {
-        tracker.restore_paused(game, before, reason, now);
+        if !rebooted {
+            tracker.restore_paused(game, before, reason, now);
+        }
     }
     // Saved first, with the idle time starting now, so another crash can't
     // record the idle time below a second time. If it can't be saved, the
@@ -142,6 +147,31 @@ pub fn recover(app: &AppHandle) {
             let _ = db.record_idle(game, since, seen);
         }
     }
+}
+
+/// Whether the file at `path` was last written before Windows started.
+fn saved_before_boot(path: &std::path::Path, now: i64) -> bool {
+    let Some(saved) = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+    else {
+        return false;
+    };
+    booted_at(now).is_some_and(|boot| saved < boot)
+}
+
+/// When Windows started (unix seconds).
+#[cfg(windows)]
+fn booted_at(now: i64) -> Option<i64> {
+    let up_ms = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() };
+    Some(now - (up_ms / 1000) as i64)
+}
+
+#[cfg(not(windows))]
+fn booted_at(_now: i64) -> Option<i64> {
+    None
 }
 
 /// Paused games, kept in paused.json so a pause survives Hearth restarting.

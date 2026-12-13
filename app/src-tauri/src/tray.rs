@@ -404,8 +404,11 @@ pub fn quit_hearth(app: AppHandle) {
 /// while one is paused, so a pause you'd forgotten shows at a glance.
 pub fn set_playing(app: &AppHandle, playing: &[NowPlaying]) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
-    let paused: Vec<&NowPlaying> = playing.iter().filter(|p| p.paused.is_some()).collect();
-    let tip = match playing {
+    // A game that has closed is done, though its session is saved a few
+    // seconds later.
+    let playing: Vec<&NowPlaying> = playing.iter().filter(|p| p.closed_at.is_none()).collect();
+    let paused: Vec<&&NowPlaying> = playing.iter().filter(|p| p.paused.is_some()).collect();
+    let tip = match playing.as_slice() {
         [] => "Hearth".to_string(),
         [one] if one.paused.is_some() => format!("Hearth · {} paused", one.title),
         [one] => format!("Hearth · timing {}", one.title),

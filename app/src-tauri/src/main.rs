@@ -788,10 +788,16 @@ pub(crate) fn sync_all(app: AppHandle) {
                 let owned = lock(&state.db).store_install_dirs(hub_core::StoreId::Manual).unwrap_or_default();
                 lock(&state.folders).set_skip(owned.into_iter().map(Into::into).collect());
             }
-            let installed = provider.installed().await.unwrap_or_else(|e| {
-                eprintln!("sync {}: {e}", store.as_str());
-                Vec::new()
-            });
+            // A scan that failed says nothing about what's installed: the
+            // store is left as it was (as the rescan does), rather than every
+            // game in it marked not installed until the next sync.
+            let installed = match provider.installed().await {
+                Ok(g) => g,
+                Err(e) => {
+                    tracking::log(&app, &format!("sync {}: couldn't read installed games ({e:#})", store.as_str()));
+                    continue;
+                }
+            };
             let owned = match provider.owned().await {
                 Ok(g) => g,
                 Err(e) if store == hub_core::StoreId::Steam && hub_providers::is_session_expired(&e, steam::SESSION_EXPIRED) => {
@@ -1021,6 +1027,12 @@ fn main() {
                 }
             } else {
                 tray::show_main(app.handle());
+            }
+            // A jump-list game clicked while the library was still opening.
+            if let Some(early) = jumplist::take_early() {
+                if jumplist::handle_args(app.handle(), &early) {
+                    tray::show_main(app.handle());
+                }
             }
             jumplist::watch(app.handle());
             step("ready");

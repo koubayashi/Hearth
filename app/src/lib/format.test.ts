@@ -47,6 +47,12 @@ describe("formatBytes and releaseYear", () => {
     expect(formatBytes(86_412_000_000)).toBe("86.4 GB");
     expect(formatBytes(150_000_000_000)).toBe("150 GB");
   });
+  it("never prints 1000 of a unit or 100.0", () => {
+    expect(formatBytes(999_600_000)).toBe("1.0 GB");
+    expect(formatBytes(999_400_000)).toBe("999 MB");
+    expect(formatBytes(99_960_000_000)).toBe("100 GB");
+    expect(formatBytes(999_700)).toBe("1.0 MB");
+  });
   it("pulls the year out of store dates", () => {
     expect(releaseYear("May 31, 2024")).toBe("2024");
     expect(releaseYear("Coming soon")).toBeNull();

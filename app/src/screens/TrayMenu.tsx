@@ -11,6 +11,9 @@ import { PauseButton, SittingText } from "../components/Timing";
 /** Recent games in the menu, as in the Windows menu it replaces. */
 const RECENT = 5;
 const ALL: LibraryQuery = { install: "all", stores: [], search: null, hidden_only: false };
+/** A game that has closed is done here: no Pause or Stop for it, though its
+ *  session is saved a few seconds later. */
+const stillOpen = (p: NowPlaying[]) => p.filter((s) => !s.closed_at);
 
 /**
  * The tray icon's right-click menu, in its own small window (tray.rs): the
@@ -32,14 +35,14 @@ export function TrayMenu() {
   const load = useCallback(async () => {
     const [g, p] = await Promise.allSettled([api.listGames(ALL), api.nowPlaying()]);
     if (g.status === "fulfilled") setGames(g.value);
-    if (p.status === "fulfilled") setPlaying(p.value);
+    if (p.status === "fulfilled") setPlaying(stillOpen(p.value));
     setOpened((n) => n + 1);
   }, []);
 
   // The library is read on each open, not on every change while hidden.
   useEffect(() => {
     void load();
-    const offs = [api.onTrayOpen(() => void load()), api.onNowPlaying((p) => setPlaying(p as NowPlaying[]))];
+    const offs = [api.onTrayOpen(() => void load()), api.onNowPlaying((p) => setPlaying(stillOpen(p as NowPlaying[])))];
     return () => offs.forEach((o) => void o.then((f) => f()));
   }, [load]);
 
