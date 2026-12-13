@@ -127,7 +127,11 @@ struct CatalogEntry {
 pub type SessionHook = Box<dyn Fn(Option<&Session>) + Send + Sync>;
 
 pub struct Epic {
+    /// The old launcher's install records (one .item file per game).
     manifests: PathBuf,
+    /// The new launcher's data folder (since December 2026): its install
+    /// list, last played, and the old records it took over.
+    eglv2: Option<PathBuf>,
     catalog_cache: PathBuf,
     http: reqwest::Client,
     session: Mutex<Option<Session>>,
@@ -148,6 +152,7 @@ impl Epic {
             .unwrap_or_default();
         Self {
             manifests: PathBuf::from(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"),
+            eglv2: std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("com.epicgames.eglv2")),
             catalog_cache,
             http: crate::http_client("Hearth/0.1 (+https://github.com)"),
             session: Mutex::new(session),
@@ -157,9 +162,16 @@ impl Epic {
         }
     }
 
-    /// When each game was last played, from the Epic launcher's own logs.
+    /// When each game was last played: from the old launcher's logs and the
+    /// new launcher's last-played.json, the later of the two.
     fn last_played(&self) -> HashMap<String, i64> {
-        crate::epic_logs::log_dir().map(|d| crate::epic_logs::last_played(&d)).unwrap_or_default()
+        let mut out = crate::epic_logs::log_dir().map(|d| crate::epic_logs::last_played(&d)).unwrap_or_default();
+        let new = self.eglv2.as_ref().and_then(|d| std::fs::read_to_string(d.join("last-played.json")).ok());
+        for (id, at) in new.map(|t| crate::epic_logs::last_played_json(&t)).unwrap_or_default() {
+            let e = out.entry(id).or_insert(at);
+            *e = (*e).max(at);
+        }
+        out
     }
 
     pub fn account_name(&self) -> Option<String> {
@@ -365,14 +377,32 @@ impl LibraryProvider for Epic {
     }
 
     async fn installed(&self) -> anyhow::Result<Vec<GameEntry>> {
-        let Ok(dir) = std::fs::read_dir(&self.manifests) else { return Ok(Vec::new()) };
         let played = self.last_played();
         let riot = riot_metadata();
-        Ok(dir
-            .flatten()
-            .filter(|f| f.path().extension().is_some_and(|e| e == "item"))
-            .filter_map(|f| std::fs::read_to_string(f.path()).ok())
-            .filter_map(|t| parse_manifest(&t, &riot))
+        // The old launcher's records, then the new launcher's list, which
+        // wins for a game in both.
+        let mut by_id: HashMap<String, GameEntry> =
+            read_manifests(&self.manifests, &riot).into_iter().map(|g| (g.store_game_id.clone(), g)).collect();
+        if let Some(dir) = &self.eglv2 {
+            if let Ok(text) = std::fs::read_to_string(dir.join("installations.jsonl")) {
+                // Names: Epic's catalogue, else the old records the new
+                // launcher kept when it took over.
+                let old = read_manifests(&dir.join("import-scan").join("v1-items"), &riot);
+                let cat = self.catalog.locked();
+                let known = |id: &EpicId| -> Known {
+                    match cat.get(&id.catalog_item_id) {
+                        Some(c) if !c.is_game => Known::NotAGame,
+                        Some(c) => Known::Title(c.title.clone()),
+                        None => old.iter().find(|g| g.store_game_id == id.encode()).map_or(Known::Unknown, |g| Known::Title(g.title.clone())),
+                    }
+                };
+                for g in parse_installations(&text, &riot, known) {
+                    by_id.insert(g.store_game_id.clone(), g);
+                }
+            }
+        }
+        Ok(by_id
+            .into_values()
             .map(|mut g| {
                 g.store_last_played = played.get(&g.store_game_id).copied();
                 g
@@ -508,6 +538,87 @@ fn parse_manifest(text: &str, riot: &Path) -> Option<GameEntry> {
         store_playtime_secs: None,
         store_last_played: None,
     })
+}
+
+/// Every game among the old launcher's .item records in `dir`.
+fn read_manifests(dir: &Path, riot: &Path) -> Vec<GameEntry> {
+    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    read.flatten()
+        .filter(|f| f.path().extension().is_some_and(|e| e == "item"))
+        .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+        .filter_map(|t| parse_manifest(&t, riot))
+        .collect()
+}
+
+/// One line of the new launcher's installations.jsonl. The first line is a
+/// header without these fields, and is skipped.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Installation {
+    complete: bool,
+    dir: String,
+    namespace: String,
+    item_id: String,
+    /// The app name in the old records ("Heather" for RDR2).
+    artifact_id: String,
+    #[serde(default)]
+    launch_command: String,
+}
+
+/// What Hearth knows about an installed game the new list doesn't name.
+enum Known {
+    Title(String),
+    /// DLC, a tool or an add-on: not shown as a game.
+    NotAGame,
+    Unknown,
+}
+
+/// The new launcher's install list. It names no games, so `known` gives
+/// each one's title; failing that, its folder's name is made readable.
+fn parse_installations(text: &str, riot: &Path, known: impl Fn(&EpicId) -> Known) -> Vec<GameEntry> {
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<Installation>(l).ok())
+        .filter_map(|i| {
+            let id = EpicId { namespace: i.namespace, catalog_item_id: i.item_id, app_name: i.artifact_id };
+            let title = match known(&id) {
+                Known::NotAGame => return None,
+                Known::Title(t) => t,
+                Known::Unknown => title_from_folder(&i.dir)?,
+            };
+            Some(GameEntry {
+                store: StoreId::Epic,
+                store_game_id: id.encode(),
+                title,
+                installed: i.complete,
+                install_dir: riot_install(&i.launch_command, riot).or(Some(i.dir)),
+                store_playtime_secs: None,
+                store_last_played: None,
+            })
+        })
+        .collect()
+}
+
+/// "RedDeadRedemption2" → "Red Dead Redemption 2", "Hogwarts_Legacy" →
+/// "Hogwarts Legacy": the last resort for a game nothing else names.
+fn title_from_folder(dir: &str) -> Option<String> {
+    let name = dir.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next()?;
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    for c in name.chars() {
+        let c = if c == '_' || c == '-' { ' ' } else { c };
+        if let Some(p) = prev {
+            let word_starts = (p.is_lowercase() && c.is_uppercase())
+                || (p.is_alphabetic() && c.is_ascii_digit())
+                || (p.is_ascii_digit() && c.is_alphabetic());
+            if word_starts && p != ' ' && c != ' ' {
+                out.push(' ');
+            }
+        }
+        out.push(c);
+        prev = Some(c);
+    }
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!out.is_empty()).then_some(out)
 }
 
 #[derive(Deserialize)]
@@ -652,6 +763,38 @@ mod tests {
         assert_eq!(escape, fallback);
         // Not a Riot game: untouched.
         assert_eq!(parse_manifest(MANIFEST, &meta).unwrap().install_dir.as_deref(), Some(r"D:\Games\Epic Games\RedDeadRedemption2"));
+    }
+
+    /// As the new launcher wrote it on the user's PC (December 2026).
+    const INSTALLATIONS: &str = r#"{"version":1,"writtenAt":"2026-12-07T21:34:48Z","entries":2}
+{"installationId":"3D9E","complete":true,"dir":"D:\\Games\\Epic Games\\RedDeadRedemption2","platform":"Windows","namespace":"b30b6d1b4dfd4dcc93b5490be5e094e5","itemId":"22a7b503221442daa2fb16ad37b6ccbf","artifactId":"Heather","version":"1","launchCommand":"","launchExecutable":"PlayRDR2.exe"}
+{"installationId":"C532","complete":false,"dir":"D:\\Games\\Epic Games\\VALORANT","platform":"Windows","namespace":"cbd5","itemId":"d1ae","artifactId":"602eb4abc8764c87b7f2607a1ef8c18e","version":"1","launchCommand":"--launch-product=valorant --launch-patchline=live --thirdparty","launchExecutable":"Live.exe"}"#;
+
+    #[test]
+    fn reads_the_new_launchers_install_list() {
+        let games = parse_installations(INSTALLATIONS, Path::new("nowhere"), |id| {
+            if id.app_name == "Heather" { Known::Title("Red Dead Redemption 2".into()) } else { Known::Unknown }
+        });
+        assert_eq!(games.len(), 2);
+        // Same id as the old records, so the library keeps the game's history.
+        assert_eq!(games[0].store_game_id, parse_manifest(MANIFEST, Path::new("nowhere")).unwrap().store_game_id);
+        assert_eq!(games[0].title, "Red Dead Redemption 2");
+        assert!(games[0].installed);
+        assert_eq!(games[0].install_dir.as_deref(), Some(r"D:\Games\Epic Games\RedDeadRedemption2"));
+        // Nothing names it: the folder does, readably. Half-installed: not installed.
+        assert_eq!(games[1].title, "VALORANT");
+        assert!(!games[1].installed);
+        // Add-ons are left out.
+        assert!(parse_installations(INSTALLATIONS, Path::new("nowhere"), |_| Known::NotAGame).is_empty());
+    }
+
+    #[test]
+    fn folder_names_become_readable_titles() {
+        assert_eq!(title_from_folder(r"D:\Games\Epic Games\RedDeadRedemption2").as_deref(), Some("Red Dead Redemption 2"));
+        assert_eq!(title_from_folder(r"D:\Games\Hogwarts_Legacy\").as_deref(), Some("Hogwarts Legacy"));
+        assert_eq!(title_from_folder(r"D:\Games\VALORANT").as_deref(), Some("VALORANT"));
+        assert_eq!(title_from_folder(r"D:\Games\Cyberpunk 2077").as_deref(), Some("Cyberpunk 2077"));
+        assert_eq!(title_from_folder(""), None);
     }
 
     #[test]

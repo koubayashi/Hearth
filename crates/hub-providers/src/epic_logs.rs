@@ -61,6 +61,42 @@ fn timestamp(line: &str) -> Option<i64> {
     Some(days_from_civil(y, m, day) * 86_400 + h * 3600 + min * 60 + s)
 }
 
+/// The new launcher (since December 2026) keeps no such logs; it writes
+/// `last-played.json` instead: `{ "<account>": { "<ns:catalog:app>":
+/// "2026-11-21T23:35:48.078+00:00" } }`. Last played per game, every account.
+pub fn last_played_json(text: &str) -> HashMap<String, i64> {
+    let mut out: HashMap<String, i64> = HashMap::new();
+    let Ok(accounts) = serde_json::from_str::<HashMap<String, HashMap<String, String>>>(text) else { return out };
+    for (id, at) in accounts.into_values().flatten() {
+        if let Some(at) = iso_time(&at) {
+            let e = out.entry(id).or_insert(at);
+            *e = (*e).max(at);
+        }
+    }
+    out
+}
+
+/// `2026-11-21T23:35:48.078+00:00` (or `…Z`) → unix seconds.
+fn iso_time(s: &str) -> Option<i64> {
+    let (date, rest) = s.split_once('T')?;
+    let mut d = date.split('-').map(|p| p.parse::<i64>().ok());
+    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
+    let clock = rest.get(..8)?;
+    let mut t = clock.split(':').map(|p| p.parse::<i64>().ok());
+    let (h, min, sec) = (t.next()??, t.next()??, t.next()??);
+    // The offset after the time, if any: local time minus it is UTC.
+    let offset = rest[8..]
+        .find(['+', '-'])
+        .and_then(|i| {
+            let z = &rest[8 + i..];
+            let sign = if z.starts_with('-') { -1 } else { 1 };
+            let (oh, om) = z[1..].split_once(':')?;
+            Some(sign * (oh.parse::<i64>().ok()? * 3600 + om.get(..2)?.parse::<i64>().ok()? * 60))
+        })
+        .unwrap_or(0);
+    Some(days_from_civil(y, m, day) * 86_400 + h * 3600 + min * 60 + sec - offset)
+}
+
 /// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
@@ -94,6 +130,20 @@ mod tests {
         assert_eq!(got["b30b6d1b4dfd4dcc93b5490be5e094e5:22a7b503221442daa2fb16ad37b6ccbf:Heather"], 1_792_530_630);
         assert_eq!(got["ns:cat:StillRunning"], 1_792_573_200);
         assert_eq!(got.len(), 2);
+    }
+
+    #[test]
+    fn reads_the_new_launchers_last_played_file() {
+        let got = last_played_json(
+            r#"{ "acct": {
+                "ns:cat:Heather": "2026-10-20T21:10:30.078+00:00",
+                "ns:cat:Later": "2026-10-20T23:10:30+02:00",
+                "ns:cat:Bad": "yesterday" } }"#,
+        );
+        assert_eq!(got["ns:cat:Heather"], 1_792_530_630);
+        assert_eq!(got["ns:cat:Later"], 1_792_530_630);
+        assert_eq!(got.len(), 2);
+        assert!(last_played_json("not json").is_empty());
     }
 
     #[test]
