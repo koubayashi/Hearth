@@ -4,6 +4,46 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
+## Unreleased
+
+### New
+
+- **How much you've played each game lately.** A game's panel shows its
+  time over the last 7, 14 and 30 days, over a bar for each day; point at a
+  bar for that day's time, or press it for the full play history. Stats has
+  a Recent playtime list for the same three periods.
+- **Power in the console:** Sleep, Lock and Shut down, with only the
+  controller. Shut down asks first, starting on Cancel, names any game
+  still running, and saves its time before the PC turns off.
+- **The console's button hints follow where you are:** on the top menu they
+  say left and right change section, on the shelf tabs that they change
+  shelf, on a game that A plays it.
+
+### Fixed
+
+- **A controller shows where it is.** Menus, buttons, tabs and dialogs had
+  no highlight when moved to with a controller, only game covers did, so
+  the game menu couldn't really be used from the couch.
+- **The game menu works with a controller in the console:** it's sized for
+  the TV, B and left step back out of a submenu instead of closing the whole
+  menu, right opens one, and items you can't use are skipped.
+- **Moving along the console's shelf tabs changes the shelf**, as the top
+  menu changes section, so the games shown always match the highlighted tab.
+- **PlayStation, Switch and other non-Xbox controllers count as playing.**
+  Time on them was mostly counted as idle, as if you'd stepped away.
+- **Focus comes back after a menu or dialog closes**, instead of the next
+  arrow or D-pad press jumping to the sidebar.
+- **Leaving the console right after opening it** no longer leaves the
+  window full screen.
+- **Stats' activity weeks** can be read with the keyboard or a controller,
+  not just by pointing at them.
+
+### Removed
+
+- **In the console's game menu, the items that need typing or picking a
+  file:** Rename, Series and studios, Ways to play, Find on Steam store and
+  New collection. They're all still in the desktop view.
+
 ## 0.4.5
 
 Epic games show as installed again after Epic's new launcher, and a set of
