@@ -176,6 +176,13 @@ fn exe_of(pid: u32) -> Option<PathBuf> {
     }
 }
 
+/// XInput's four slots (Xbox pads, and Steam Input's stand-ins), then the
+/// joystick API's sixteen, which also sees PlayStation and Switch pads, wheels
+/// and anything else Windows lists as a game controller. A pad on both
+/// counts twice, which is harmless: either press is input.
+const XINPUT_SLOTS: usize = 4;
+const SLOTS: usize = XINPUT_SLOTS + 16;
+
 /// Watches controllers on a thread of its own: four times a second while a
 /// game is timed or paused, otherwise not at all. An empty slot is
 /// asked again only every 3 seconds (asking an empty slot is slow). A stick
@@ -187,21 +194,21 @@ pub fn start() {
         .name("controller-input".into())
         .spawn(|| {
             use std::time::Instant;
-            let mut last: [Option<Pad>; 4] = [None; 4];
-            let mut retry: [Option<Instant>; 4] = [None; 4];
+            let mut last: [Option<Pad>; SLOTS] = [None; SLOTS];
+            let mut retry: [Option<Instant>; SLOTS] = [None; SLOTS];
             loop {
                 if !WATCHING.load(Ordering::Relaxed) {
                     // Forget how controllers looked: a button let go in the
                     // meantime isn't input once watching starts again.
-                    last = [None; 4];
+                    last = [None; SLOTS];
                     std::thread::sleep(Duration::from_secs(3));
                     continue;
                 }
-                for slot in 0..4 {
+                for slot in 0..SLOTS {
                     if retry[slot].is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
                         continue;
                     }
-                    let now = pad_state(slot as u32);
+                    let now = if slot < XINPUT_SLOTS { pad_state(slot as u32) } else { joy_state((slot - XINPUT_SLOTS) as u32) };
                     retry[slot] = if now.is_none() { Some(Instant::now()) } else { None };
                     if let (Some(a), Some(b)) = (last[slot], now) {
                         if a.moved_from(&b) {
@@ -223,15 +230,19 @@ pub fn start() {
 
 #[derive(Clone, Copy)]
 struct Pad {
-    buttons: u16,
+    buttons: u32,
+    /// The joystick API's D-pad, which isn't among its buttons.
+    pov: u32,
     triggers: [bool; 2],
-    sticks: [i32; 4],
+    /// Sticks, and the joystick API's triggers (they're axes there).
+    sticks: [i32; 6],
 }
 
 impl Pad {
     /// A button or trigger changed, or a stick moved by a quarter of its range.
     fn moved_from(&self, other: &Pad) -> bool {
         self.buttons != other.buttons
+            || self.pov != other.pov
             || self.triggers != other.triggers
             || self.sticks.iter().zip(other.sticks).any(|(a, b)| (a - b).abs() > 8192)
     }
@@ -253,8 +264,55 @@ fn pad_state(slot: u32) -> Option<Pad> {
         if v.abs() < 7849 { 0 } else { v }
     };
     Some(Pad {
-        buttons: g.wButtons,
+        buttons: u32::from(g.wButtons),
+        pov: 0,
         triggers: [g.bLeftTrigger > 30, g.bRightTrigger > 30],
-        sticks: [stick(g.sThumbLX), stick(g.sThumbLY), stick(g.sThumbRX), stick(g.sThumbRY)],
+        sticks: [stick(g.sThumbLX), stick(g.sThumbLY), stick(g.sThumbRX), stick(g.sThumbRY), 0, 0],
     })
+}
+
+/// A game controller through the joystick API (winmm), or None if that id
+/// has none. Axes run 0..65535 and are recentred to match XInput's sticks.
+/// A DualSense's motion sensor isn't among them, so a pad lying on the table
+/// reads as still.
+#[cfg(windows)]
+fn joy_state(id: u32) -> Option<Pad> {
+    use windows_sys::Win32::Media::Multimedia::{joyGetPosEx, JOYINFOEX};
+    // X, Y, Z, R, U, V, the D-pad and the buttons (JOY_RETURNALL).
+    const RETURN_ALL: u32 = 0xFF;
+    let mut info = JOYINFOEX { dwSize: std::mem::size_of::<JOYINFOEX>() as u32, dwFlags: RETURN_ALL, ..unsafe { std::mem::zeroed() } };
+    // SAFETY: out-parameter with its size set.
+    if unsafe { joyGetPosEx(id, &mut info) } != 0 {
+        return None;
+    }
+    let axis = |v: u32| -> i32 {
+        let v = v.min(65535) as i32 - 32768;
+        if v.abs() < 7849 { 0 } else { v }
+    };
+    Some(Pad {
+        buttons: info.dwButtons,
+        pov: info.dwPOV,
+        triggers: [false; 2],
+        sticks: [axis(info.dwXpos), axis(info.dwYpos), axis(info.dwZpos), axis(info.dwRpos), axis(info.dwUpos), axis(info.dwVpos)],
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Pad;
+
+    const REST: Pad = Pad { buttons: 0, pov: 0xFFFF, triggers: [false; 2], sticks: [0, 0, 0, 0, -32768, -32768] };
+
+    #[test]
+    fn a_press_the_d_pad_or_a_pulled_trigger_is_input() {
+        assert!(REST.moved_from(&Pad { buttons: 1, ..REST }));
+        assert!(REST.moved_from(&Pad { pov: 9000, ..REST }));
+        assert!(REST.moved_from(&Pad { sticks: [0, 0, 0, 0, 20000, -32768], ..REST }));
+    }
+
+    #[test]
+    fn a_pad_at_rest_or_drifting_is_not() {
+        assert!(!REST.moved_from(&REST));
+        assert!(!REST.moved_from(&Pad { sticks: [3000, 0, 0, 0, -32768, -30000], ..REST }));
+    }
 }
