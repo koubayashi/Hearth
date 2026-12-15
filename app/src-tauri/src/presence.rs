@@ -25,23 +25,30 @@ pub fn watch(on: bool) {
 /// Hearth can be started from the couch without a keyboard. Held, so a quick
 /// press of both in a game doesn't count.
 const WAKE_HOLD: Duration = Duration::from_millis(900);
-static ON_WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+static ON_WAKE: OnceLock<Box<dyn Fn(Option<&'static str>) + Send + Sync>> = OnceLock::new();
 
-/// What to do when the wake buttons are held.
-pub fn on_wake(f: impl Fn() + Send + Sync + 'static) {
+/// What to do when the wake buttons are held: None to open the console,
+/// or why it isn't opened.
+pub fn on_wake(f: impl Fn(Option<&'static str>) + Send + Sync + 'static) {
     let _ = ON_WAKE.set(Box::new(f));
 }
 
-/// Hearth's own window is in front: the page's controller handling has the
-/// buttons then (Menu alone already opens and closes the console).
+/// Hearth's own window is in front and showing: the page's controller
+/// handling has the buttons then (Menu alone already opens and closes the
+/// console). A minimised window can stay "in front" with nothing showing,
+/// and the page hears no controller then.
 #[cfg(windows)]
 fn hearth_in_front() -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible};
     // SAFETY: the window handle is only passed back to Windows.
     unsafe {
         let hwnd = GetForegroundWindow();
         let mut pid = 0u32;
-        !hwnd.is_null() && GetWindowThreadProcessId(hwnd, &mut pid) != 0 && pid == std::process::id()
+        !hwnd.is_null()
+            && GetWindowThreadProcessId(hwnd, &mut pid) != 0
+            && pid == std::process::id()
+            && IsIconic(hwnd) == 0
+            && IsWindowVisible(hwnd) != 0
     }
 }
 
@@ -228,13 +235,18 @@ pub fn start() {
             loop {
                 let watching = WATCHING.load(Ordering::Relaxed);
                 let mut wake = false;
+                let mut xinput = false;
                 for slot in 0..SLOTS {
                     if retry[slot].is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
                         continue;
                     }
                     let now = if slot < XINPUT_SLOTS { pad_state(slot as u32) } else { joy_state((slot - XINPUT_SLOTS) as u32) };
                     retry[slot] = if now.is_none() { Some(Instant::now()) } else { None };
-                    wake |= now.is_some_and(|p| p.wake);
+                    xinput |= slot < XINPUT_SLOTS && now.is_some();
+                    // An Xbox-style pad from another maker is in the joystick
+                    // API too, where buttons 9 and 10 are its stick clicks:
+                    // the joystick API's wake counts only with no XInput pad.
+                    wake |= now.is_some_and(|p| p.wake) && (slot < XINPUT_SLOTS || !xinput);
                     if !watching {
                         // Forget how controllers looked: a button let go in the
                         // meantime isn't input once watching starts again.
@@ -253,14 +265,21 @@ pub fn start() {
                         last[slot] = now;
                     }
                 }
-                // Not while a game is being timed: the buttons are the game's then.
                 if !wake {
                     held_since = None;
                     woke = false;
-                } else if !watching && !woke && !hearth_in_front() && held_since.get_or_insert_with(Instant::now).elapsed() >= WAKE_HOLD {
+                } else if !woke && held_since.get_or_insert_with(Instant::now).elapsed() >= WAKE_HOLD {
                     woke = true;
+                    // Not while a game is being timed: the buttons are the game's then.
+                    let skip = if watching {
+                        Some("a game is being timed")
+                    } else if hearth_in_front() {
+                        Some("Hearth is already in front")
+                    } else {
+                        None
+                    };
                     if let Some(f) = ON_WAKE.get() {
-                        f();
+                        f(skip);
                     }
                 }
                 std::thread::sleep(Duration::from_millis(250));

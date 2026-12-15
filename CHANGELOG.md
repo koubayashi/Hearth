@@ -4,6 +4,17 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
+## Unreleased
+
+### Fixed
+
+- In the console, the D-pad now reaches Power and Exit: Right from Settings
+  goes on along the top bar instead of dropping to the shelves.
+- Holding View and Menu now opens the console when Hearth is minimised, and
+  Hearth comes to the front over other windows more reliably.
+- Holding both stick clicks on some Xbox-style controllers no longer opens
+  Hearth.
+
 ## 0.5.0
 
 Playing from the couch: the console works properly with a controller, opens

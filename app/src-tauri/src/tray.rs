@@ -86,7 +86,24 @@ pub fn wake_to_console(app: &AppHandle) {
         if joined {
             AttachThreadInput(mine, theirs, 0);
         }
+        // Still refused: a key Hearth presses itself counts as the last
+        // input, which Windows lets take the front. Alt alone does nothing.
+        if GetForegroundWindow() != hwnd {
+            tap_alt();
+            SetForegroundWindow(hwnd);
+        }
+        let ok = GetForegroundWindow() == hwnd;
+        crate::tracking::log(app, if ok { "wake buttons held: opened the console" } else { "wake buttons held: opened the console, but Windows kept another window in front" });
     }
+}
+
+#[cfg(windows)]
+fn tap_alt() {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_MENU};
+    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_MENU, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    let inputs = [key(0), key(KEYEVENTF_KEYUP)];
+    // SAFETY: an array of fully built inputs, with its length and element size.
+    unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
 }
 
 /// Mica needs Windows 11; on Windows 10 the CSS background shows instead.

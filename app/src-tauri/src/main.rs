@@ -1010,7 +1010,11 @@ fn main() {
             tracking::start(app.handle().clone());
             presence::on_wake({
                 let app = app.handle().clone();
-                move || {
+                move |skip| {
+                    if let Some(why) = skip {
+                        tracking::log(&app, &format!("wake buttons held, not opening: {why}"));
+                        return;
+                    }
                     let handle = app.clone();
                     let _ = app.run_on_main_thread(move || tray::wake_to_console(&handle));
                 }
