@@ -255,7 +255,19 @@ export function Console({
     <div className={`console${prefs.consoleHints ? "" : " no-hints"}`} data-section={section} aria-label="Console">
       <ConsoleArt src={section === "stats" ? statsArt : gameArt} />
 
-      <header className="cx-top" onFocus={() => setZone("menu")}>
+      <header
+        className="cx-top"
+        onFocus={() => setZone("menu")}
+        onKeyDown={(e) => {
+          // Left and right walk the header in order: by position alone, Right
+          // from Settings drops to the shelves below instead of reaching Power.
+          if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || (e.target as HTMLElement).closest('[role="menu"]')) return;
+          const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-nav]"));
+          const next = items[items.indexOf(e.target as HTMLElement) + (e.key === "ArrowRight" ? 1 : -1)];
+          next?.focus();
+          e.preventDefault();
+        }}
+      >
         {/* Moving along the menu switches section at once; Down goes into it. */}
         <nav className="cx-menu" aria-label="Console">
           {SECTIONS.map((s) => (
@@ -508,7 +520,7 @@ export function Console({
               <p className="cx-hints" aria-hidden>
                 {zone === "menu" ? (
                   <>
-                    <span><kbd aria-label="Left"><Icon name="chevronLeft" size={12} /></kbd><kbd aria-label="Right"><Icon name="chevronRight" size={12} /></kbd> Games, Stats, Settings</span>
+                    <span><kbd aria-label="Left"><Icon name="chevronLeft" size={12} /></kbd><kbd aria-label="Right"><Icon name="chevronRight" size={12} /></kbd> Games, Stats, Settings, Power</span>
                     <span><kbd aria-label="Down"><Icon name="chevronDown" size={12} /></kbd> Shelves</span>
                   </>
                 ) : zone === "tabs" ? (
