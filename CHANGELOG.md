@@ -4,10 +4,18 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
-## Unreleased
+## 0.5.0
+
+Playing from the couch: the console works properly with a controller, opens
+from the controller, and can put the PC to sleep or turn it off. Plus how
+much you've played each game lately.
 
 ### New
 
+- **Open Hearth from the couch with only a controller.** With Hearth in the
+  tray, hold View and Menu for about a second (Create and Options on a
+  PlayStation controller, Minus and Plus on a Switch controller) and Hearth
+  opens on the console. Nothing happens while a game is being timed.
 - **How much you've played each game lately.** A game's panel shows its
   time over the last 7, 14 and 30 days, over a bar for each day; point at a
   bar for that day's time, or press it for the full play history. Stats has
