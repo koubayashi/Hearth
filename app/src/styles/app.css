@@ -491,8 +491,8 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .text-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 .note { font-size: var(--text-sm); color: var(--ink-2); }
-.note.error { color: #ff8a80; }
-[data-mode="light"] .note.error { color: #b3261e; }
+.note.error, .menu-note.error { color: #ff8a80; }
+[data-mode="light"] :is(.note, .menu-note).error { color: #b3261e; }
 .note.warn { display: block; margin-top: 4px; color: #f2c46d; }
 [data-mode="light"] .note.warn { color: #8a5a00; }
 .setting .text b svg { vertical-align: -2px; margin-right: 4px; }

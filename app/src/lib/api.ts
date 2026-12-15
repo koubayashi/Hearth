@@ -51,6 +51,7 @@ const backend = isTauri()
       onTaskbarTheme: on("taskbar-theme"),
       takeJumpRequest: () => invoke<{ console: boolean; error: string | null }>("take_jump_request"),
       quitHearth: () => invoke<void>("quit_hearth"),
+      power: (action: "sleep" | "lock" | "shutdown") => invoke<void>("power", { action }),
       onTrayOpen: on("tray-open"),
       onTrayKey: on("tray-key"),
       playSessions: () => invoke<PlaySession[]>("play_sessions"),

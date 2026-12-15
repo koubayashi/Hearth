@@ -180,6 +180,11 @@
 .menu-tv .status-pick button { padding: 10px 12px; font-size: 17px; }
 .menu-tv .menu-label { padding: 10px 14px 4px; font-size: 13px; }
 .menu-tv .menu-note { font-size: 16px; }
+/* Power: drops down from its button at the top right. */
+.cx-power { position: relative; }
+.cx-power-menu { top: calc(100% + 8px); right: 0; bottom: auto; min-width: 280px; z-index: 30; }
+.cx-power-menu .menu-note { max-width: 30ch; font-size: 17px; }
+.cx-power-menu .menu-note b { display: block; margin-bottom: 4px; font-size: 19px; color: var(--ink); }
 .menu-tv button:is(:focus-visible, [data-input="gamepad"] :focus) { background: var(--line-strong); outline: 2px solid var(--ink); outline-offset: -2px; }
 
 /* The row: the selected tile always sits first, larger; the rest follow it.

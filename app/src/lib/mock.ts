@@ -242,6 +242,8 @@ export const mockBackend = {
     return { console: false, error: null as string | null };
   },
   async quitHearth() {},
+  // The demo never sleeps, locks or turns off the PC it runs in.
+  async power(_action: "sleep" | "lock" | "shutdown") {},
   onTrayOpen: noop,
   onTrayKey: noop,
   // A few months of evening sessions on a handful of games, deterministic.

@@ -14,6 +14,7 @@ mod jumplist;
 mod saves;
 mod smart;
 mod snap_layouts;
+mod power;
 mod presence;
 mod rescan;
 mod storage;
@@ -1039,6 +1040,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            power::power,
             list_games,
             game_counts,
             get_game,

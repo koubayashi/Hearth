@@ -21,6 +21,7 @@ import { SmartEditor } from "../components/SmartEditor";
 import { PlayHistory } from "../components/PlayHistory";
 import { ConsoleStats } from "./ConsoleStats";
 import { ConsoleSettings } from "./ConsoleSettings";
+import { ConsolePower } from "./ConsolePower";
 import { readyVersion, useUpdate } from "../lib/updates";
 
 type Section = "games" | "stats" | "settings";
@@ -111,6 +112,7 @@ export function Console({
   const [panel, setPanel] = useState<PanelAction | null>(null);
   // Where focus is in Games, so the hints say what the buttons do there.
   const [zone, setZone] = useState<"menu" | "tabs" | "game">("game");
+  const [power, setPower] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -214,7 +216,7 @@ export function Console({
   // dialog. Bumpers change shelves in Games; B leaves Stats and Settings.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (menu || panel || e.defaultPrevented) return;
+      if (menu || panel || power || e.defaultPrevented) return;
       if ((e.key === "PageUp" || e.key === "PageDown") && section === "games") {
         e.preventDefault();
         switchTab(e.key === "PageDown" ? 1 : -1);
@@ -274,6 +276,7 @@ export function Console({
         <span className="spacer" />
         {name && <span className="cx-name">{name}</span>}
         <time className="cx-clock">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+        <ConsolePower open={power} onOpen={() => setPower(true)} onClose={() => setPower(false)} playing={playing} />
         <button className="cx-exit" data-nav title="Leave the console (Start)" onClick={onExit}>
           <Icon name="close" size={16} />
           Exit
