@@ -1008,6 +1008,13 @@ fn main() {
             updates::watch(app.handle().clone());
             tracking::recover(app.handle());
             tracking::start(app.handle().clone());
+            presence::on_wake({
+                let app = app.handle().clone();
+                move || {
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || tray::wake_to_console(&handle));
+                }
+            });
             presence::start();
             sync_all(app.handle().clone());
 

@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// Last controller input, in Windows' milliseconds-since-boot (the same
@@ -17,6 +18,31 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 
 pub fn watch(on: bool) {
     WATCHING.store(on, Ordering::Relaxed);
+}
+
+/// Holding View and Menu this long (Create and Options on a PlayStation pad,
+/// Minus and Plus on a Switch pad) opens Hearth's console from the tray, so
+/// Hearth can be started from the couch without a keyboard. Held, so a quick
+/// press of both in a game doesn't count.
+const WAKE_HOLD: Duration = Duration::from_millis(900);
+static ON_WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// What to do when the wake buttons are held.
+pub fn on_wake(f: impl Fn() + Send + Sync + 'static) {
+    let _ = ON_WAKE.set(Box::new(f));
+}
+
+/// Hearth's own window is in front: the page's controller handling has the
+/// buttons then (Menu alone already opens and closes the console).
+#[cfg(windows)]
+fn hearth_in_front() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    // SAFETY: the window handle is only passed back to Windows.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let mut pid = 0u32;
+        !hwnd.is_null() && GetWindowThreadProcessId(hwnd, &mut pid) != 0 && pid == std::process::id()
+    }
 }
 
 /// Last keyboard, mouse or controller input, in unix seconds.
@@ -183,11 +209,11 @@ fn exe_of(pid: u32) -> Option<PathBuf> {
 const XINPUT_SLOTS: usize = 4;
 const SLOTS: usize = XINPUT_SLOTS + 16;
 
-/// Watches controllers on a thread of its own: four times a second while a
-/// game is timed or paused, otherwise not at all. An empty slot is
-/// asked again only every 3 seconds (asking an empty slot is slow). A stick
-/// resting off-centre or drifting isn't input: only presses and real
-/// movement count.
+/// Watches controllers on a thread of its own, four times a second: for
+/// input while a game is timed or paused, and otherwise only for the wake
+/// buttons. An empty slot is asked again only every 3 seconds (asking an
+/// empty slot is slow). A stick resting off-centre or drifting isn't input:
+/// only presses and real movement count.
 pub fn start() {
     #[cfg(windows)]
     std::thread::Builder::new()
@@ -196,20 +222,25 @@ pub fn start() {
             use std::time::Instant;
             let mut last: [Option<Pad>; SLOTS] = [None; SLOTS];
             let mut retry: [Option<Instant>; SLOTS] = [None; SLOTS];
+            // When the wake buttons went down, and whether this hold has opened Hearth.
+            let mut held_since: Option<Instant> = None;
+            let mut woke = false;
             loop {
-                if !WATCHING.load(Ordering::Relaxed) {
-                    // Forget how controllers looked: a button let go in the
-                    // meantime isn't input once watching starts again.
-                    last = [None; SLOTS];
-                    std::thread::sleep(Duration::from_secs(3));
-                    continue;
-                }
+                let watching = WATCHING.load(Ordering::Relaxed);
+                let mut wake = false;
                 for slot in 0..SLOTS {
                     if retry[slot].is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
                         continue;
                     }
                     let now = if slot < XINPUT_SLOTS { pad_state(slot as u32) } else { joy_state((slot - XINPUT_SLOTS) as u32) };
                     retry[slot] = if now.is_none() { Some(Instant::now()) } else { None };
+                    wake |= now.is_some_and(|p| p.wake);
+                    if !watching {
+                        // Forget how controllers looked: a button let go in the
+                        // meantime isn't input once watching starts again.
+                        last[slot] = None;
+                        continue;
+                    }
                     if let (Some(a), Some(b)) = (last[slot], now) {
                         if a.moved_from(&b) {
                             // SAFETY: plain query.
@@ -220,6 +251,16 @@ pub fn start() {
                     // last noticed, so slow drift never adds up to "movement".
                     if now.is_none() || last[slot].is_none() || now.zip(last[slot]).is_some_and(|(b, a)| a.moved_from(&b)) {
                         last[slot] = now;
+                    }
+                }
+                // Not while a game is being timed: the buttons are the game's then.
+                if !wake {
+                    held_since = None;
+                    woke = false;
+                } else if !watching && !woke && !hearth_in_front() && held_since.get_or_insert_with(Instant::now).elapsed() >= WAKE_HOLD {
+                    woke = true;
+                    if let Some(f) = ON_WAKE.get() {
+                        f();
                     }
                 }
                 std::thread::sleep(Duration::from_millis(250));
@@ -236,6 +277,8 @@ struct Pad {
     triggers: [bool; 2],
     /// Sticks, and the joystick API's triggers (they're axes there).
     sticks: [i32; 6],
+    /// The wake buttons are both down (see `WAKE_HOLD`).
+    wake: bool,
 }
 
 impl Pad {
@@ -263,7 +306,10 @@ fn pad_state(slot: u32) -> Option<Pad> {
         let v = i32::from(v);
         if v.abs() < 7849 { 0 } else { v }
     };
+    // XINPUT_GAMEPAD_BACK (View) and XINPUT_GAMEPAD_START (Menu).
+    const WAKE: u16 = 0x0020 | 0x0010;
     Some(Pad {
+        wake: g.wButtons & WAKE == WAKE,
         buttons: u32::from(g.wButtons),
         pov: 0,
         triggers: [g.bLeftTrigger > 30, g.bRightTrigger > 30],
@@ -277,7 +323,7 @@ fn pad_state(slot: u32) -> Option<Pad> {
 /// reads as still.
 #[cfg(windows)]
 fn joy_state(id: u32) -> Option<Pad> {
-    use windows_sys::Win32::Media::Multimedia::{joyGetPosEx, JOYINFOEX};
+    use windows_sys::Win32::Media::Multimedia::{joyGetDevCapsW, joyGetPosEx, JOYCAPSW, JOYINFOEX};
     // X, Y, Z, R, U, V, the D-pad and the buttons (JOY_RETURNALL).
     const RETURN_ALL: u32 = 0xFF;
     let mut info = JOYINFOEX { dwSize: std::mem::size_of::<JOYINFOEX>() as u32, dwFlags: RETURN_ALL, ..unsafe { std::mem::zeroed() } };
@@ -289,7 +335,15 @@ fn joy_state(id: u32) -> Option<Pad> {
         let v = v.min(65535) as i32 - 32768;
         if v.abs() < 7849 { 0 } else { v }
     };
+    // Buttons 9 and 10 are Create and Options on a PlayStation pad, Minus and
+    // Plus on a Switch pad. An Xbox pad is here too, where they're the stick
+    // clicks: it's left to XInput (Microsoft's vendor id, 0x045E).
+    let mut caps: JOYCAPSW = unsafe { std::mem::zeroed() };
+    // SAFETY: out-parameter of the size given.
+    let xbox = unsafe { joyGetDevCapsW(id as usize, &mut caps, std::mem::size_of::<JOYCAPSW>() as u32) } == 0 && caps.wMid == 0x045E;
+    const WAKE: u32 = (1 << 8) | (1 << 9);
     Some(Pad {
+        wake: !xbox && info.dwButtons & WAKE == WAKE,
         buttons: info.dwButtons,
         pov: info.dwPOV,
         triggers: [false; 2],
@@ -301,7 +355,7 @@ fn joy_state(id: u32) -> Option<Pad> {
 mod tests {
     use super::Pad;
 
-    const REST: Pad = Pad { buttons: 0, pov: 0xFFFF, triggers: [false; 2], sticks: [0, 0, 0, 0, -32768, -32768] };
+    const REST: Pad = Pad { buttons: 0, pov: 0xFFFF, triggers: [false; 2], sticks: [0, 0, 0, 0, -32768, -32768], wake: false };
 
     #[test]
     fn a_press_the_d_pad_or_a_pulled_trigger_is_input() {

@@ -59,6 +59,36 @@ pub fn show_main(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
+/// Opens Hearth on its console and brings it to the front: the controller's
+/// wake buttons, from the tray. Windows only lets the program that got the
+/// last click or key take the front, and a controller press isn't one, so
+/// Hearth joins the front window's input for a moment to be allowed to.
+pub fn wake_to_console(app: &AppHandle) {
+    if !crate::jumplist::handle_args(app, &["--console".to_string()]) {
+        return;
+    }
+    show_main(app);
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
+        let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0) else { return };
+        // SAFETY: plain window calls; the input link is undone straight after.
+        let front = GetForegroundWindow();
+        if front == hwnd {
+            return;
+        }
+        let theirs = GetWindowThreadProcessId(front, std::ptr::null_mut());
+        let mine = GetCurrentThreadId();
+        let joined = theirs != 0 && theirs != mine && AttachThreadInput(mine, theirs, 1) != 0;
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        if joined {
+            AttachThreadInput(mine, theirs, 0);
+        }
+    }
+}
+
 /// Mica needs Windows 11; on Windows 10 the CSS background shows instead.
 pub fn style_main(window: &tauri::WebviewWindow) {
     crate::auth::forget_shared_cookies(window);

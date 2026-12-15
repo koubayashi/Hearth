@@ -24,6 +24,11 @@ const REPEAT_RATE = 90;
 export function startGamepadBridge(): () => void {
   const held = new Map<Key, number>(); // key -> next repeat time
   let raf = 0;
+  // The first look after a pad appears: a Menu button already down is left
+  // alone until let go. Hearth opened from the tray by holding View and Menu
+  // would otherwise read it as a press, and close the console it just opened.
+  // Other buttons count, so the first A after Hearth opens still works.
+  let fresh = true;
 
   const press = (key: Key) => {
     // Every press, not just on connect: a mouse move in between switches the
@@ -52,6 +57,10 @@ export function startGamepadBridge(): () => void {
     // The pad is shared with whatever has focus: a game on another screen
     // mustn't also steer Hearth. A button still down when Hearth gets focus
     // back waits to be let go, so pressing it in the game doesn't count here.
+    if (fresh) {
+      fresh = false;
+      if (down.has("GamepadStart")) held.set("GamepadStart", Infinity);
+    }
     if (!document.hasFocus()) {
       held.clear();
       for (const key of down) held.set(key, Infinity);
