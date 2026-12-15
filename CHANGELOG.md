@@ -4,7 +4,10 @@ What changed in each Hearth release, newest first. Each version's section
 becomes its GitHub release notes, so the release build won't publish a
 version that has no section here.
 
-## Unreleased
+## 0.5.1
+
+Couch fixes: Power is reachable with the D-pad, and View + Menu opens Hearth
+from a minimised window too.
 
 ### Fixed
 
