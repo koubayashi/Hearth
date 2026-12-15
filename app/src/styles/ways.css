@@ -71,7 +71,7 @@
 .history-months li > :last-child { justify-self: end; }
 /* Remove shows on hover or focus, so the list reads as a list. */
 .history-months li .icon-btn { opacity: 0; transition: opacity var(--dur-fast); }
-.history-months li:hover .icon-btn, .history-months li .icon-btn:focus-visible { opacity: 1; }
+.history-months li:hover .icon-btn, .history-months li .icon-btn:is(:focus-visible, [data-input="gamepad"] :focus) { opacity: 1; }
 .history-months li.long em { font-style: normal; color: #f2c46d; }
 [data-mode="light"] .history-months li.long em { color: #8a5a00; }
 .btn.history-remove { height: 28px; padding: 0 10px; color: #ff8a80; }

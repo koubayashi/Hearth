@@ -37,7 +37,7 @@
   padding: 6px var(--space-2); border-radius: var(--radius-control); cursor: pointer; transition: background var(--dur-fast);
 }
 .drive-game:hover { background: var(--line); }
-.drive-game:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.drive-game:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .drive-game img, .drive-game .art-fallback, .drive-art { width: 28px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; background: var(--base-2); }
 .drive-game .art-fallback { height: auto; padding: 0; }
 .drive-name { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
@@ -83,7 +83,7 @@
 }
 .uninstall-versions { align-self: flex-start; background: var(--line); }
 .uninstall-versions button[aria-checked="true"] { background: var(--ink); color: var(--base); }
-.uninstall-versions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.uninstall-versions button:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Versions of one game: the dialog, and the question in a game's panel. */
 .versions-dialog { width: min(560px, calc(100vw - 64px)); }
@@ -98,7 +98,7 @@
   all: unset; box-sizing: border-box; height: 34px; padding: 0 12px; border-radius: var(--radius-control);
   background: var(--line); border: 1px solid var(--line-strong); color: var(--ink); font-size: var(--text-md);
 }
-.version-search input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.version-search input:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 .combine-note {
   display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; padding: var(--space-3);

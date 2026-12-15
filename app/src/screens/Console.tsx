@@ -109,6 +109,8 @@ export function Console({
   const [playMenu, setPlayMenu] = useState(false);
   const waysRef = useRef<HTMLButtonElement>(null);
   const [panel, setPanel] = useState<PanelAction | null>(null);
+  // Where focus is in Games, so the hints say what the buttons do there.
+  const [zone, setZone] = useState<"menu" | "tabs" | "game">("game");
   const rowRef = useRef<HTMLDivElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -116,13 +118,18 @@ export function Console({
   // Fullscreen while the console is open (unless turned off in its
   // settings); back to how the window was after.
   useEffect(() => {
-    let was = false;
+    // Unknown until Windows answers. Left before then: nothing was changed,
+    // and the late answer mustn't turn full screen on after the console.
+    let was: boolean | null = null;
+    let left = false;
     isFullscreen().then((f) => {
+      if (left) return;
       was = f;
       if (!f && prefs.consoleFullscreen) void setFullscreen(true);
     });
     return () => {
-      if (!was) void setFullscreen(false);
+      left = true;
+      if (was === false) void setFullscreen(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -164,11 +171,14 @@ export function Console({
   });
 
   const tileFocus = () => rowRef.current?.querySelector<HTMLElement>(`[data-index="${at}"]`)?.focus({ preventScroll: true });
+  // After a shelf change, once the new shelf is drawn.
+  const firstTileFocus = () =>
+    requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>('[data-index="0"]')?.focus({ preventScroll: true }));
   // The first tile has focus on arrival, so a controller works at once.
   useEffect(() => {
     if (games) tileFocus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [games !== null, current]);
+  }, [games !== null]);
 
   // With many collections the tabs scroll: keep the current one in view.
   useEffect(() => {
@@ -181,6 +191,14 @@ export function Console({
     setTab(next);
     setIndex(0);
     setMenu(null);
+    firstTileFocus();
+  };
+  // Moving along the shelf tabs switches shelf at once, as the top menu
+  // switches section: what's under the ring is always what's shown.
+  const showShelf = (id: string) => {
+    if (id === current) return;
+    setTab(id);
+    setIndex(0);
   };
   const backToGames = () => {
     setSection("games");
@@ -235,7 +253,7 @@ export function Console({
     <div className={`console${prefs.consoleHints ? "" : " no-hints"}`} data-section={section} aria-label="Console">
       <ConsoleArt src={section === "stats" ? statsArt : gameArt} />
 
-      <header className="cx-top">
+      <header className="cx-top" onFocus={() => setZone("menu")}>
         {/* Moving along the menu switches section at once; Down goes into it. */}
         <nav className="cx-menu" aria-label="Console">
           {SECTIONS.map((s) => (
@@ -279,7 +297,7 @@ export function Console({
 
       {section === "games" && (
         <>
-          <nav className="cx-tabs" aria-label="Shelves">
+          <nav className="cx-tabs" aria-label="Shelves" onFocus={() => setZone("tabs")}>
             <kbd className="cx-bumper" aria-hidden>
               LB
             </kbd>
@@ -289,9 +307,10 @@ export function Console({
                 className="cx-tab"
                 aria-current={current === s.id ? "page" : undefined}
                 data-nav
+                onFocus={() => showShelf(s.id)}
                 onClick={() => {
-                  setTab(s.id);
-                  setIndex(0);
+                  showShelf(s.id);
+                  firstTileFocus();
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown") {
@@ -318,6 +337,7 @@ export function Console({
             ref={rowRef}
             role="listbox"
             aria-label={shelf.label}
+            onFocus={() => setZone("game")}
             onWheel={(e) => {
               const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
               if (Math.abs(d) > 20) move(at + Math.sign(d));
@@ -386,6 +406,7 @@ export function Console({
               className="cx-info"
               key={game.id}
               aria-label={game.title}
+              onFocus={() => setZone("game")}
               onKeyDown={(e) => {
                 if (e.defaultPrevented) return;
                 if (e.key === "ArrowUp" || e.key === "Escape") {
@@ -479,10 +500,27 @@ export function Console({
                   <Icon name="more" size={22} />
                 </button>
               </div>
+              {/* What the buttons do where focus is, so it's clear whether a press
+                  changes the section, the shelf or the game. */}
               <p className="cx-hints" aria-hidden>
-                <span><kbd>A</kbd> Play</span>
-                <span><kbd>Y</kbd> Options</span>
-                <span><kbd>LB</kbd><kbd>RB</kbd> Shelves</span>
+                {zone === "menu" ? (
+                  <>
+                    <span><kbd aria-label="Left"><Icon name="chevronLeft" size={12} /></kbd><kbd aria-label="Right"><Icon name="chevronRight" size={12} /></kbd> Games, Stats, Settings</span>
+                    <span><kbd aria-label="Down"><Icon name="chevronDown" size={12} /></kbd> Shelves</span>
+                  </>
+                ) : zone === "tabs" ? (
+                  <>
+                    <span><kbd aria-label="Left"><Icon name="chevronLeft" size={12} /></kbd><kbd aria-label="Right"><Icon name="chevronRight" size={12} /></kbd> Change shelf</span>
+                    <span><kbd aria-label="Down"><Icon name="chevronDown" size={12} /></kbd> Games</span>
+                    <span><kbd aria-label="Up"><Icon name="chevronUp" size={12} /></kbd> Menu</span>
+                  </>
+                ) : (
+                  <>
+                    <span><kbd>A</kbd> Play</span>
+                    <span><kbd>Y</kbd> Options</span>
+                    <span><kbd>LB</kbd><kbd>RB</kbd> Shelves</span>
+                  </>
+                )}
                 <span><kbd>Start</kbd> Exit</span>
               </p>
             </section>
@@ -496,6 +534,7 @@ export function Console({
           x={0}
           y={0}
           anchor={menu}
+          tv
           start={playMenu ? "play" : "main"}
           onClose={() => {
             setMenu(null);

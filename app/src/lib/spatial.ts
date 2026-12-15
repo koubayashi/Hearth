@@ -54,6 +54,13 @@ export function moveFocus(from: HTMLElement, dir: Dir, layer: HTMLElement | null
 }
 
 export function installSpatialNav(): () => void {
+  // The last thing focused outside any menu or dialog. Closing one drops
+  // focus to the page; the next arrow comes back here instead of the rail.
+  let lastOutside: HTMLElement | null = null;
+  const onFocusIn = (e: FocusEvent) => {
+    const t = e.target as HTMLElement;
+    if (!t.closest('[role="menu"], [role="dialog"]')) lastOutside = t;
+  };
   const onKey = (e: KeyboardEvent) => {
     const layer = openLayer();
     const target = e.target as HTMLElement;
@@ -89,6 +96,11 @@ export function installSpatialNav(): () => void {
     const from = layer?.contains(target) ? target : target.closest<HTMLElement>("[data-nav]") ?? (input ? target : null);
     // Nothing focused yet, or focus is behind the open menu or dialog.
     if (!from || (layer && !layer.contains(from))) {
+      if (!layer && lastOutside?.isConnected && lastOutside.offsetParent !== null && !lastOutside.closest("[inert]")) {
+        lastOutside.focus({ preventScroll: true });
+        e.preventDefault();
+        return;
+      }
       const first = candidates(layer)[0];
       if (first) {
         first.focus();
@@ -100,5 +112,9 @@ export function installSpatialNav(): () => void {
     if (moveFocus(from, e.key as Dir, layer) || layer) e.preventDefault();
   };
   window.addEventListener("keydown", onKey);
-  return () => window.removeEventListener("keydown", onKey);
+  document.addEventListener("focusin", onFocusIn);
+  return () => {
+    window.removeEventListener("keydown", onKey);
+    document.removeEventListener("focusin", onFocusIn);
+  };
 }

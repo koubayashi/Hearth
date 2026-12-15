@@ -14,7 +14,9 @@ body {
 button { font: inherit; color: inherit; }
 img { display: block; }
 :focus { outline: none; }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Every focus rule also matches controller focus: it's moved by script, and
+   Chromium never counts that as :focus-visible (see gamepad.ts). */
+:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 input { font: inherit; color: inherit; }
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
@@ -87,7 +89,7 @@ input { font: inherit; color: inherit; }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .nav:hover, .nav[aria-current="page"] { background: var(--line); color: var(--ink); }
-.nav:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.nav:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .nav small { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .rail .spacer { flex: 1; }
 
@@ -146,7 +148,7 @@ input { font: inherit; color: inherit; }
 .chip:hover { color: var(--ink); background: var(--hovered); }
 .chip[aria-pressed="true"] { color: var(--ink); border-color: transparent; background: var(--selected); }
 .chip[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--ink) 19%, transparent); }
-.chip:focus-visible, .seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.chip:is(:focus-visible, [data-input="gamepad"] :focus), .seg button:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 h2 {
   font: 600 var(--text-lg) var(--font-display); margin: var(--space-2) 0 var(--space-3);
@@ -177,7 +179,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .settings-index button:hover { background: var(--line); color: var(--ink); }
 .settings-index button[aria-current="true"] { color: var(--ink); border-left-color: var(--accent); background: var(--line); }
-.settings-index button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.settings-index button:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .settings-content section { scroll-margin-top: 24px; }
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
 .settings h1 { font: 600 28px var(--font-display); letter-spacing: -0.02em; }
@@ -200,7 +202,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .btn:disabled, .btn.btn-primary:disabled {
   cursor: default; filter: none; background: transparent; border-color: var(--line); color: var(--ink-3);
 }
-.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.btn:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .signed-in { display: flex !important; align-items: center; gap: 6px; color: var(--ink) !important; margin: 2px 0; }
 .signed-in svg { color: var(--accent); }
 .signed-in b { font-weight: 600; }
@@ -219,7 +221,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .swatch:hover { color: var(--ink); background: var(--line); }
 .swatch[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
-.swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.swatch:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .swatch i { width: 20px; height: 20px; border-radius: 3px; border: 1px solid var(--line-strong); }
 .switch {
   all: unset; width: 40px; height: 22px; border-radius: 11px; position: relative; cursor: pointer;
@@ -232,7 +234,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .switch[aria-checked="true"] { background: var(--accent); box-shadow: none; }
 .switch[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent-ink); }
-.switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.switch:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* ---------- toast ---------- */
 .toast {
@@ -380,14 +382,14 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .primary:active { transform: scale(0.98); }
 .primary:disabled { background: var(--line); color: var(--ink-2); filter: none; transform: none; cursor: default; }
 .menu button:disabled { color: var(--ink-3); cursor: default; background: none; }
-.primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.primary:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .icon-btn {
   all: unset; width: 40px; height: 40px; border-radius: var(--radius-control); border: 1px solid var(--line-strong);
   display: grid; place-items: center; color: var(--ink-2); cursor: pointer; background: var(--glass);
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--line); color: var(--ink); }
-.icon-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.icon-btn:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .icon-btn[aria-pressed="true"] { color: var(--accent); }
 .menu {
   position: absolute; right: 0; bottom: 48px; min-width: 200px; padding: 4px; z-index: 5;
@@ -399,7 +401,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   all: unset; display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
   padding: 8px 10px; border-radius: var(--radius-control); cursor: pointer; color: var(--ink);
 }
-.menu button:hover, .menu button:focus-visible { background: var(--line); }
+.menu button:hover, .menu button:is(:focus-visible, [data-input="gamepad"] :focus) { background: var(--line); }
 @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
 
 /* ---------- jump back in: framed pieces with plaques ---------- */
@@ -457,7 +459,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   box-shadow: 0 0 0 2px var(--accent), 0 16px 30px rgba(0, 0, 0, 0.4);
 }
 .lit .cover-title { color: var(--ink); font-weight: 600; }
-.cover:focus-visible, .piece:focus-visible { outline: none; }
+.cover:is(:focus-visible, [data-input="gamepad"] :focus), .piece:is(:focus-visible, [data-input="gamepad"] :focus) { outline: none; }
 
 @media (max-width: 1180px) {
   .search { width: 220px; }
@@ -501,7 +503,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ink-3);
 }
 .link:hover { color: var(--ink); }
-.link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.link:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
 .link:disabled { opacity: 0.5; cursor: default; }
 
 .cover-meta { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -518,7 +520,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .restore:hover { background: var(--line); }
 .restore:active { scale: 0.98; transition: scale 80ms var(--ease-out); }
-.restore:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.restore:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .restore + .actions { margin-top: var(--space-2); }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--space-3); }
 .tag {
@@ -545,7 +547,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .install-row:hover { background: var(--line-strong); color: var(--ink); }
-.install-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.install-row:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .install-row svg { flex: none; }
 .install-row .size { flex: none; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
 
@@ -637,7 +639,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px;
   border-radius: var(--radius-control); cursor: pointer; color: var(--ink);
 }
-.match-list button:hover, .match-list button:focus-visible { background: var(--line); }
+.match-list button:hover, .match-list button:is(:focus-visible, [data-input="gamepad"] :focus) { background: var(--line); }
 .match-list button:disabled { opacity: 0.5; cursor: default; }
 .match-list img { width: 92px; height: 35px; object-fit: cover; border-radius: 3px; background: var(--base-2); flex: none; }
 .match-list span { font-size: var(--text-sm); }
@@ -651,7 +653,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .surprise:hover { color: var(--ink); background: var(--line); }
 .surprise:active svg { transform: rotate(90deg); }
 .surprise svg { transition: transform var(--dur-med) var(--ease-out); }
-.surprise:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.surprise:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .surprise:disabled { opacity: 0.4; cursor: default; }
 @container (max-width: 980px) {
   .surprise .label { display: none; }
@@ -680,7 +682,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   all: unset; cursor: pointer; border-radius: var(--radius-art); overflow: hidden; background: var(--base);
   box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--dur-fast), transform var(--dur-fast) var(--ease-out);
 }
-.art-grid button:hover, .art-grid button:focus-visible { box-shadow: 0 0 0 2px var(--accent); transform: translateY(-2px); }
+.art-grid button:hover, .art-grid button:is(:focus-visible, [data-input="gamepad"] :focus) { box-shadow: 0 0 0 2px var(--accent); transform: translateY(-2px); }
 .art-grid button:disabled { opacity: 0.5; cursor: default; }
 .art-grid img { display: block; width: 100%; object-fit: cover; }
 .art-grid.cover img { aspect-ratio: 2 / 3; }
@@ -698,7 +700,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 /* Statuses: one compact 2 by 2 picker instead of four menu rows. */
 .status-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px 0; }
 .menu .status-pick button { gap: 6px; padding: 7px 8px; font-size: var(--text-sm); color: var(--ink-2); }
-.menu .status-pick button:hover, .menu .status-pick button:focus-visible { color: var(--ink); }
+.menu .status-pick button:hover, .menu .status-pick button:is(:focus-visible, [data-input="gamepad"] :focus) { color: var(--ink); }
 .menu .status-pick button[aria-checked="true"] {
   color: var(--ink); background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
@@ -731,7 +733,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .menu-note { margin: 4px 10px 8px; max-width: 34ch; font-size: var(--text-sm); line-height: 1.45; color: var(--ink-2); }
 /* White on red stays readable on light and dark glass alike. */
 .menu button.menu-danger { justify-content: center; background: #c4413a; color: #fff; font-weight: 600; }
-.menu button.menu-danger:hover, .menu button.menu-danger:focus-visible { background: #d14a42; }
+.menu button.menu-danger:hover, .menu button.menu-danger:is(:focus-visible, [data-input="gamepad"] :focus) { background: #d14a42; }
 .menu button.menu-danger:active { transform: scale(0.98); }
 .status-chip { display: inline-flex; align-items: center; gap: 2px; }
 .status-chip .status-dot { width: 14px; }
@@ -747,7 +749,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .shelf small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .shelf:hover { color: var(--ink); background: var(--line); }
 .shelf[aria-selected="true"] { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.shelf:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .shelf.add { border-style: dashed; color: var(--ink-3); }
 .shelf-form .text-input { width: 220px; height: 34px; }
 .shelf-actions { display: inline-flex; align-items: center; gap: var(--space-4); margin-left: var(--space-2); }
@@ -814,7 +816,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .ranked .rank { color: var(--ink-3); font-size: var(--text-xs); text-align: right; font-variant-numeric: tabular-nums; }
 .ranked .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ranked .value { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.podium-item:focus-visible, .ranked button:focus-visible, .figures button:focus-visible, .stats-hero-game:focus-visible {
+.podium-item:is(:focus-visible, [data-input="gamepad"] :focus), .ranked button:is(:focus-visible, [data-input="gamepad"] :focus), .figures button:is(:focus-visible, [data-input="gamepad"] :focus), .stats-hero-game:is(:focus-visible, [data-input="gamepad"] :focus) {
   outline: 2px solid var(--ink); outline-offset: 2px;
 }
 
@@ -958,7 +960,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 }
 .nav-sub-close:hover { background: var(--line-strong); color: var(--ink); }
 .nav-sub-close:active { background: var(--line-strong); transform: scale(0.92); }
-.nav-sub-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.nav-sub-close:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 /* Hidden view art: muted to grey, the look of things put away. The game you
    pick or point at keeps its colour, so the room never reads as disabled.
@@ -984,7 +986,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .accent-dot:active { scale: 0.94; transition-duration: 60ms; }
 .accent-dot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .accent-dot[aria-pressed="true"] i { width: 20px; height: 20px; }
-.accent-dot:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.accent-dot:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* Any colour: the hue wheel, with the chosen colour inside once there is one. */
 .accent-well::before {
   content: ""; position: absolute; inset: 2px; border-radius: 50%; z-index: -1;
@@ -1014,7 +1016,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
     linear-gradient(to right, #fff, hsl(var(--hue) 100% 50%));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
 }
-.color-pad:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.color-pad:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .color-thumb {
   position: absolute; width: 16px; height: 16px; border-radius: 50%; translate: -50% -50%; pointer-events: none;
   box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, 0.45);
@@ -1029,7 +1031,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 1px 4px rgba(0, 0, 0, 0.4);
 }
-.hue-slider:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.hue-slider:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 .hex-field { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .hex-field .text-input { text-transform: uppercase; font-family: ui-monospace, "Cascadia Mono", monospace; }
@@ -1084,7 +1086,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   border: 1px solid var(--line); transition: background var(--dur-fast), border-color var(--dur-fast);
 }
 .smart-card:hover { background: var(--line); }
-.smart-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.smart-card:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .smart-card b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 6px; }
 .smart-card small { color: var(--ink-3); font-size: var(--text-sm); }
 /* Up to three covers, fanned a little, so a series reads at a glance. */
@@ -1118,14 +1120,14 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .chip-x {
   all: unset; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3);
 }
-.chip-x:hover, .chip-x:focus-visible { background: var(--line-strong); color: var(--ink); }
+.chip-x:hover, .chip-x:is(:focus-visible, [data-input="gamepad"] :focus) { background: var(--line-strong); color: var(--ink); }
 .smart-suggest {
   display: grid; padding: 4px; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--base);
 }
 .smart-suggest button {
   all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--radius-control);
 }
-.smart-suggest button:hover, .smart-suggest button:focus-visible { background: var(--line); }
+.smart-suggest button:hover, .smart-suggest button:is(:focus-visible, [data-input="gamepad"] :focus) { background: var(--line); }
 /* The two newer controls give their labels up first, so the stores keep theirs. */
 @container (max-width: 1100px) {
   .top .chip.fav .label, .top .chip.arrange .label, .top .chip.clear-filters .label { display: none; }
@@ -1204,7 +1206,7 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .art-preview-cover:hover { transform: translateY(-2px); }
 .art-preview-cover[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent), 0 10px 28px rgba(0, 0, 0, 0.5); }
 .art-preview-hero[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-panel); }
-.art-preview button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.art-preview button:is(:focus-visible, [data-input="gamepad"] :focus) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .art-none { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--text-sm); color: var(--ink-3); }
 .art-preview-note {
   position: absolute; right: var(--space-3); bottom: var(--space-3); padding: 3px 10px; border-radius: 999px;

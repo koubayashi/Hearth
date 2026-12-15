@@ -9,6 +9,9 @@ import { openUninstall } from "./Uninstall";
 import { openVersions } from "./Versions";
 import { versionEntry, versionsOf } from "../lib/versions";
 
+/** What up and down move between: never a disabled item. */
+const ITEMS = "button:not(:disabled), input";
+
 export type PanelAction = "artwork" | "match" | "ways" | "smart" | "history";
 
 /**
@@ -27,7 +30,10 @@ export function GameMenu({
   onToggleHidden,
   onPanel,
   start = "main",
+  tv = false,
 }: {
+  /** Sized for the console: read from a couch, worked with a controller. */
+  tv?: boolean;
   /** "play" opens straight on the ways to play (the arrow beside Play). */
   start?: "main" | "play";
   game: Game;
@@ -44,7 +50,14 @@ export function GameMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
-  const [view, setView] = useState<"main" | "collections" | "open" | "play" | "rename" | "remove">(start);
+  type View = "main" | "collections" | "open" | "play" | "rename" | "remove";
+  const [view, setView] = useState<View>(start);
+  // The step we came back from, so focus lands on the item that opened it.
+  const cameFrom = useRef<View | null>(null);
+  const goBack = () => {
+    cameFrom.current = view;
+    setView("main");
+  };
   const [name, setName] = useState(game.title);
   // Found in a game folder, listed by no store: only these can be renamed or removed.
   const folderOnly = game.entries.length > 0 && game.entries.every((e) => e.store === "manual");
@@ -59,12 +72,20 @@ export function GameMenu({
       x: Math.max(8, Math.min(want.x, window.innerWidth - r.width - 8)),
       y: Math.max(8, Math.min(want.y, window.innerHeight - r.height - 8)),
     });
-    (el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>("button, input"))?.focus();
+    const opener = cameFrom.current ? el.querySelector<HTMLElement>(`[data-step="${cameFrom.current}"]`) : null;
+    cameFrom.current = null;
+    // Never a disabled item ("Drive not connected"): focus would stay behind the menu.
+    (opener ?? el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>(ITEMS))?.focus();
   }, [x, y, anchor, view]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // B or Escape steps back out of a submenu first, then closes.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (view === start) onClose();
+      else goBack();
+    };
     window.addEventListener("mousedown", close);
     window.addEventListener("keydown", esc);
     window.addEventListener("blur", onClose);
@@ -73,7 +94,8 @@ export function GameMenu({
       window.removeEventListener("keydown", esc);
       window.removeEventListener("blur", onClose);
     };
-  }, [onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, view, start]);
 
   const store = storeName(game);
   const run = (f: () => void) => () => {
@@ -95,7 +117,7 @@ export function GameMenu({
   );
   const setStatus = (s: GameStatus | null) => api.setStatus(game.id, s);
   const sub = (icon: IconName, label: string, to: "collections" | "open" | "play") => (
-    <button role="menuitem" aria-haspopup="menu" onClick={() => setView(to)}>
+    <button role="menuitem" aria-haspopup="menu" data-step={to} onClick={() => setView(to)}>
       <Icon name={icon} />
       {label}
       <Icon name="chevronRight" size={15} className="sub-arrow" />
@@ -103,7 +125,7 @@ export function GameMenu({
   );
   // Opens a step inside the menu instead of closing it.
   const step = (icon: IconName, label: string, to: "rename" | "remove") => (
-    <button role="menuitem" onClick={() => setView(to)}>
+    <button role="menuitem" data-step={to} onClick={() => setView(to)}>
       <Icon name={icon} />
       {label}
     </button>
@@ -114,7 +136,7 @@ export function GameMenu({
     onClose();
   };
   const back = (
-    <button role="menuitem" onClick={() => setView("main")}>
+    <button role="menuitem" onClick={goBack}>
       <Icon name="chevronLeft" />
       Back
     </button>
@@ -124,34 +146,45 @@ export function GameMenu({
   return createPortal(
     <div
       ref={ref}
-      className="menu context-menu"
+      className={`menu context-menu${tv ? " menu-tv" : ""}`}
       role="menu"
       aria-label={`${game.title} options`}
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         // Arrow keys move through the menu, not the library behind it.
+        const active = document.activeElement as HTMLElement | null;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
           e.stopPropagation();
-          const items = [...(ref.current?.querySelectorAll<HTMLElement>("button, input") ?? [])];
-          const i = items.indexOf(document.activeElement as HTMLElement);
+          const items = [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
+          const i = items.indexOf(active!);
           const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
           items[next]?.focus();
+          items[next]?.scrollIntoView({ block: "nearest" });
+        } else if (e.key === "ArrowRight" && active?.getAttribute("aria-haspopup") === "menu") {
+          // Right opens a submenu, Left comes back out, as in any menu.
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+        } else if (e.key === "ArrowLeft" && view !== start && !active?.closest(".status-pick")) {
+          e.preventDefault();
+          e.stopPropagation();
+          goBack();
         }
       }}
     >
       {view === "play" ? (
-        <PlayView game={game} back={start === "play" ? null : back} item={item} run={run} onPrimary={onPrimary} onPanel={onPanel} />
+        <PlayView game={game} back={start === "play" ? null : back} item={item} run={run} onPrimary={onPrimary} onPanel={onPanel} tv={tv} />
       ) : view === "collections" ? (
-        <CollectionsView game={game} back={back} />
+        <CollectionsView game={game} back={back} tv={tv} />
       ) : view === "open" ? (
         <>
           {back}
           <hr />
           {item("external", `Open ${store} page`, () => api.openStorePage(game.id))}
           {game.installed && item("folder", "Open install folder", () => api.openInstallFolder(game.id))}
-          {item("search", "Find on Steam store…", () => onPanel("match"))}
+          {!tv && item("search", "Find on Steam store…", () => onPanel("match"))}
         </>
       ) : view === "rename" ? (
         <>
@@ -229,13 +262,15 @@ export function GameMenu({
           </div>
           <hr />
           {sub("collections", "Add to collection", "collections")}
-          {folderOnly && step("pencil", "Rename…", "rename")}
+          {/* The console leaves out what needs typing or a file picker: a
+              controller can't, and the desktop view is one press away. */}
+          {folderOnly && !tv && step("pencil", "Rename…", "rename")}
           {item("library", "Change artwork…", () => onPanel("artwork"))}
-          {item("collections", "Series and studios…", () => onPanel("smart"))}
+          {!tv && item("collections", "Series and studios…", () => onPanel("smart"))}
           {item("stats", "Play history…", () => onPanel("history"))}
           {item("collections", "Versions…", () => openVersions(game), versionsOf(game).length === 0 ? "Combine with a remaster or edition" : undefined)}
           {/* Until a game has one, say what they are for: mods are the usual reason. */}
-          {item("sliders", "Ways to play…", () => onPanel("ways"), game.launch_options.length === 0 ? "Mods, tools, other programs" : undefined)}
+          {!tv && item("sliders", "Ways to play…", () => onPanel("ways"), game.launch_options.length === 0 ? "Mods, tools, other programs" : undefined)}
           {sub("external", "Store and files", "open")}
           <hr />
           {item(game.hidden ? "eye" : "hidden", game.hidden ? "Show in library" : "Hide from library", () => onToggleHidden(game))}
@@ -257,9 +292,11 @@ function PlayView({
   run,
   onPrimary,
   onPanel,
+  tv,
 }: {
   game: Game;
   back: React.ReactNode;
+  tv: boolean;
   /** Closes the menu, then does the thing. */
   run: (f: () => void) => () => void;
   item: (icon: IconName, label: string, f: () => void, hint?: string) => React.ReactNode;
@@ -314,8 +351,12 @@ function PlayView({
         !!game.offline_drive || (!game.installed && storeName(game) === "Manual"),
       )}
       {game.launch_options.map((o) => choice(String(o.id), `Play with ${o.name}`, o.is_default, { kind: "option", id: o.id }))}
-      <hr />
-      {item("sliders", "Ways to play…", () => onPanel("ways"))}
+      {!tv && (
+        <>
+          <hr />
+          {item("sliders", "Ways to play…", () => onPanel("ways"))}
+        </>
+      )}
         </>
       )}
     </>
@@ -323,7 +364,7 @@ function PlayView({
 }
 
 /** Tick the collections a game belongs to, or start a new one. */
-function CollectionsView({ game, back }: { game: Game; back: React.ReactNode }) {
+function CollectionsView({ game, back, tv }: { game: Game; back: React.ReactNode; tv: boolean }) {
   const [list, setList] = useState<Collection[] | null>(null);
   const [member, setMember] = useState<number[]>(game.collections);
   const [name, setName] = useState("");
@@ -350,14 +391,15 @@ function CollectionsView({ game, back }: { game: Game; back: React.ReactNode }) 
     <>
       {back}
       <hr />
-      {list?.length === 0 && <div className="menu-label">No collections yet</div>}
+      {list?.length === 0 && <div className="menu-label">{tv ? "No collections yet. Make one in the desktop view." : "No collections yet"}</div>}
       {list?.map((c) => (
         <button key={c.id} role="menuitemcheckbox" aria-checked={member.includes(c.id)} onClick={() => toggle(c)}>
           <span className="check-box">{member.includes(c.id) && <Icon name="check" size={13} />}</span>
           {c.name}
         </button>
       ))}
-      <hr />
+      {!tv && <hr />}
+      {!tv && (
       <form
         className="menu-new"
         onSubmit={(e) => {
@@ -377,6 +419,7 @@ function CollectionsView({ game, back }: { game: Game; back: React.ReactNode }) 
           }}
         />
       </form>
+      )}
     </>
   );
 }

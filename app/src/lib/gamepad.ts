@@ -26,6 +26,11 @@ export function startGamepadBridge(): () => void {
   let raf = 0;
 
   const press = (key: Key) => {
+    // Every press, not just on connect: a mouse move in between switches the
+    // focus rings and button hints off, and the next press brings them back.
+    // Chromium never treats our scripted focus as keyboard focus, so the CSS
+    // draws rings for `[data-input="gamepad"] :focus` itself.
+    document.documentElement.dataset.input = "gamepad";
     const target = (document.activeElement as HTMLElement | null) ?? document.body;
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     if (key === "Enter" && target instanceof HTMLElement && target.matches("button, a, [role=button]")) {
