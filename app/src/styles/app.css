@@ -371,6 +371,21 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
 .poster dt { color: var(--ink-2); }
 .poster dd { text-align: right; }
 .poster dd.playing { color: var(--accent); font-weight: 600; }
+/* The selected game's last month: three figures over a bar per day. */
+.recent-play { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.recent-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.recent-figures div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recent-figures span { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
+.recent-figures b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.recent-days {
+  all: unset; box-sizing: border-box; width: 100%; height: 40px; margin-top: var(--space-3); cursor: pointer;
+  display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; border-bottom: 1px solid var(--line-strong);
+}
+.recent-days span { display: flex; align-items: flex-end; height: 100%; }
+.recent-days i { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; opacity: 0.85; transition: opacity var(--dur-fast); }
+.recent-days:hover i { opacity: 0.45; }
+.recent-days span[data-on] i { opacity: 1; }
+.recent-caption { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--text-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .actions { display: flex; gap: var(--space-2); margin-top: var(--space-4); position: relative; }
 .primary {
   all: unset; flex: 1; height: 40px; border-radius: var(--radius-control);
@@ -835,17 +850,21 @@ h2 small { font: 400 var(--text-sm) var(--font-text); color: var(--ink-3); }
   font-size: var(--text-xs); color: var(--ink-3); text-align: right; line-height: 1; padding-bottom: 4px;
   transform: translateY(1px); pointer-events: none;
 }
-.week { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 100%; cursor: default; }
+.week {
+  position: relative; display: flex; align-items: flex-end; justify-content: center; height: 100%; cursor: default;
+  padding: 0; border: 0; background: none; font: inherit; color: inherit; border-radius: 3px;
+}
 .week > span {
   width: min(100%, 18px); background: var(--accent); border-radius: 4px 4px 0 0; opacity: 0.85; transition: opacity var(--dur-fast);
   /* Bars grow up from the baseline when the page opens, left to right. */
   transform-origin: bottom; animation: grow var(--dur-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 14ms);
 }
 @keyframes grow { from { transform: scaleY(0); } }
-.weeks:hover .week > span { opacity: 0.45; }
+.weeks:is(:hover, :focus-within) .week > span { opacity: 0.45; }
 .weeks .week[data-on] > span { opacity: 1; }
 .week[data-on]::before { content: ""; position: absolute; inset: 0; background: var(--line); border-radius: 3px; z-index: -1; }
 .week small { position: absolute; top: calc(100% + 6px); left: 0; font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
+.recent-none { color: var(--ink-2); padding: var(--space-2) 0; }
 .activity-foot { font-size: var(--text-sm); color: var(--ink-3); }
 .empty-activity p { color: var(--ink-2); max-width: 60ch; padding: var(--space-2) 0; }
 .empty-activity b { color: var(--ink); font-weight: 600; }

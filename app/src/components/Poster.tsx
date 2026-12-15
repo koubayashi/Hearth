@@ -18,6 +18,9 @@ import { GameMenu, type PanelAction } from "./GameMenu";
 import { WaysToPlay } from "./WaysToPlay";
 import { SmartEditor } from "./SmartEditor";
 import { PlayHistory } from "./PlayHistory";
+import { RecentPlay } from "./RecentPlay";
+import { dailySecs } from "../lib/history";
+import { useSessions } from "../lib/sessions";
 import { CombineSuggestion, openVersions } from "./Versions";
 import { playVersion, versionEntry, versionsOf } from "../lib/versions";
 import { useGameLinks, type SmartLink } from "../lib/smart";
@@ -66,6 +69,7 @@ export const Poster = forwardRef<
   const now = useNowSecs(session !== null);
   const live = liveSecs(session, now);
   const split = game ? idleSplit(game, idleTime, live) : null;
+  const sessions = useSessions(`${game?.id}-${session?.closed_at ?? ""}`);
 
   useEffect(() => {
     setMenu(null);
@@ -253,6 +257,14 @@ export const Poster = forwardRef<
             )
           )}
         </dl>
+
+        {sessions && (
+          <RecentPlay
+            // The sitting still running isn't saved yet: it counts today.
+            daily={dailySecs(sessions, game.id).map((s, i, all) => (i === all.length - 1 ? s + live : s))}
+            onOpen={() => setHistory(true)}
+          />
+        )}
 
         <CombineSuggestion game={game} />
 

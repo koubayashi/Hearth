@@ -5,6 +5,7 @@ import { gameHistory, LONG_SESSION } from "../lib/history";
 import { hours } from "../lib/stats";
 import type { Game, IdleMode, PlaySession } from "../lib/types";
 import { Icon } from "./Icon";
+import { sessionsChanged } from "../lib/sessions";
 
 const day = (unix: number) =>
   new Date(unix * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -45,6 +46,7 @@ export function PlayHistory({ game, onClose }: { game: Game; onClose: () => void
     setProblem(null);
     try {
       await api.deletePlaySession(id);
+      sessionsChanged();
       setSessions((all) => all?.filter((s) => s.id !== id) ?? null);
       setConfirming(null);
     } catch (e) {

@@ -8,6 +8,7 @@ import { useDriveUse } from "./Storage";
 import { STATUSES, STORE_LABEL, type Game, type GameStatus, type PlaySession } from "../lib/types";
 import { StoreIcon } from "../components/StoreIcon";
 import { possessive, useGamerTag } from "../lib/gamertag";
+import { RECENT_WINDOWS, recentByGame } from "../lib/history";
 
 /** Playtime and library numbers: store totals for all-time, Hearth's own sessions for anything dated. */
 export function Stats({
@@ -76,6 +77,8 @@ export function Stats({
           </h2>
           <Activity s={s} />
         </section>
+
+        <Recent games={data!.games} sessions={data!.sessions} onOpenGame={onOpenGame} />
 
         {podium.length > 0 && (
           <section>
@@ -231,10 +234,55 @@ function Headline({ s, onOpenGame }: { s: StatsData; onOpenGame: (g: Game) => vo
   );
 }
 
+/** What each game added up to lately: the last week, two weeks or month. */
+function Recent({ games, sessions, onOpenGame }: { games: Game[]; sessions: PlaySession[]; onOpenGame: (g: Game) => void }) {
+  const [days, setDays] = useState<number>(7);
+  const byId = useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
+  const rows = useMemo(
+    () =>
+      recentByGame(sessions, days)
+        .flatMap(({ gameId, secs }) => (byId.has(gameId) ? [{ game: byId.get(gameId)!, secs }] : []))
+        .slice(0, 10),
+    [sessions, days, byId],
+  );
+  // Nothing timed in the last month: the section would only say so.
+  if (recentByGame(sessions, 30).length === 0) return null;
+  return (
+    <section>
+      <div className="storage-head">
+        <h2>Recent playtime</h2>
+        <div className="seg seg-boxed" role="group" aria-label="Period">
+          {RECENT_WINDOWS.map((n) => (
+            <button key={n} data-nav aria-pressed={days === n} onClick={() => setDays(n)}>
+              Last {n} days
+            </button>
+          ))}
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="recent-none">Nothing played in the last {days} days.</p>
+      ) : (
+        <ol className="ranked" style={{ ["--rows" as string]: Math.ceil(rows.length / 2) }}>
+          {rows.map(({ game, secs }, i) => (
+            <li key={game.id}>
+              <button data-nav onClick={() => onOpenGame(game)} title={`Show ${game.title} in the library`}>
+                <span className="rank">{i + 1}</span>
+                <span className="name">{game.title}</span>
+                <span className="value">{formatPlaytime(secs)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 const weekLabel = (w: Week) =>
   new Date(w.start * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-/** Weekly playtime from recorded sessions, with a per-week hover readout. */
+/** Weekly playtime from recorded sessions, with a readout per week on hover
+ *  or focus (arrows and the D-pad walk the weeks). */
 function Activity({ s }: { s: StatsData }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(...s.weeks.map((w) => w.secs));
@@ -285,18 +333,21 @@ function Activity({ s }: { s: StatsData }) {
       <div className="weeks" onMouseLeave={() => setHover(null)}>
         <span className="peak">{hours(max)}</span>
         {s.weeks.map((w, i) => (
-          <div
+          <button
             key={w.start}
             className="week"
+            data-nav
             data-on={hover === i || undefined}
             onMouseEnter={() => setHover(i)}
+            onFocus={() => setHover(i)}
+            onBlur={() => setHover(null)}
             aria-label={`Week of ${weekLabel(w)}: ${formatPlaytime(w.secs)}`}
           >
             {w.secs > 0 && (
               <span style={{ height: `${Math.max((w.secs / max) * 100, 2)}%`, ["--i" as string]: i }} />
             )}
             <small>{month(w, i)}</small>
-          </div>
+          </button>
         ))}
       </div>
       {s.longest && s.longest.game && (

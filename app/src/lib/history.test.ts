@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gameHistory } from "./history";
+import { dailySecs, gameHistory, recentByGame } from "./history";
 import { WEEKS_SHOWN } from "./stats";
 import type { PlaySession } from "./types";
 
@@ -42,5 +42,33 @@ describe("gameHistory", () => {
   it("is empty for a game Hearth never timed", () => {
     const h = gameHistory(sessions, 99, now);
     expect(h).toMatchObject({ count: 0, secs: 0, first: null, longest: null, months: [] });
+  });
+});
+
+describe("recent playtime", () => {
+  const now = new Date(2026, 9, 31, 12).getTime();
+  const sessions = [
+    session(1, 7, at(2026, 10, 31, 9), 60), // today
+    session(2, 7, at(2026, 10, 25), 30), // 6 days ago: inside 7 days
+    session(3, 7, at(2026, 10, 24), 45), // 7 days ago: outside 7, inside 14
+    session(4, 8, at(2026, 10, 30), 120),
+    session(5, 7, at(2026, 9, 1), 500), // 60 days ago: in neither
+  ];
+
+  it("buckets one game's time by calendar day, ending today", () => {
+    const d = dailySecs(sessions, 7, now);
+    expect(d).toHaveLength(30);
+    expect(d[29]).toBe(3600);
+    expect(d[23]).toBe(1800);
+    expect(d[22]).toBe(2700);
+    expect(d.reduce((a, b) => a + b, 0)).toBe(3600 + 1800 + 2700);
+  });
+
+  it("ranks games over the last n days, today included", () => {
+    expect(recentByGame(sessions, 7, now)).toEqual([
+      { gameId: 8, secs: 7200 },
+      { gameId: 7, secs: 5400 },
+    ]);
+    expect(recentByGame(sessions, 14, now).find((r) => r.gameId === 7)?.secs).toBe(8100);
   });
 });
